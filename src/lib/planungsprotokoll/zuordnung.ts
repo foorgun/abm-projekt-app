@@ -150,6 +150,8 @@ const FB22_ANKREUZ: Record<string, Record<string, Ankreuz>> = {
   schneelast: { "1": kk("03"), "1a": kk("04"), "2": kk("05"), "2a": kk("06"), "3": kk("07") },
   erdbeben: { keine: kk("11"), "0": kk("12"), "1": kk("13"), "2": kk("14"), "3": kk("15") },
   wasserschutz: { keine: kk("16"), "1": kk("17"), "2": kk("18"), "3": kk("19") },
+  // Zeile „Entfernung zu Nord- und Ostsee“; Schwabenhaus fragt das nicht ab
+  kueste: { unter30: kk("27"), ueber30: kk("28") },
 };
 export const ANKREUZ: Record<ProtokollVorlage, Record<string, Record<string, Ankreuz>>> = {
   schwabenhaus: {

@@ -10,9 +10,18 @@ export const MAX_ANALYSEN_PRO_TAG = 20;
 export const SUCH_PAUSE_MS = 1_000;
 /** Weiter darf der Mittelpunkt einer Gemeinde nicht vom Treffer entfernt sein, sonst ist es eine gleichnamige andere. */
 export const MAX_GEMEINDE_KM = 35;
+/** Erdbebenzone in BW: Weiter darf die Ortsmitte der GFZ-Abfrage nicht vom Standort entfernt sein. */
+export const MAX_ERDBEBEN_ORT_KM = 10;
+/** Erdbebenzone in BW: höchstens so viele Ergebnisseiten der GFZ-Abfrage je Suchname. */
+export const GFZ_MAX_SEITEN = 3;
+/** Ab dieser Entfernung zur Küste kreuzt FB-22 „Radius > 30km“ an. */
+export const KUESTE_GRENZE_KM = 30;
 
-export const THEMEN = ["schneelast", "erdbeben", "hoehe", "radon", "wasserschutz", "hochwasser", "laerm", "strom"] as const;
+export const THEMEN = ["schneelast", "erdbeben", "hoehe", "radon", "wasserschutz", "hochwasser", "laerm", "kueste", "strom"] as const;
 export type Thema = (typeof THEMEN)[number];
+/** Themen ohne Abfrage und ohne Cache: Die Küstenentfernung folgt aus dem Bundesland, für den Stromversorger gibt es keine Quelle. */
+export type OhneDienst = "strom" | "kueste";
+export type DienstThema = Exclude<Thema, OhneDienst>;
 export type Status = "ermittelt" | "nicht_ermittelbar" | "fehler";
 export type Land = "BW" | "BY" | "HE";
 export const LAENDER: Land[] = ["BW", "BY", "HE"];
@@ -25,12 +34,13 @@ export const THEMA_LABEL: Record<Thema, string> = {
   wasserschutz: "Wasserschutzgebiet",
   hochwasser: "Hochwassergefahr (HQ100)",
   laerm: "Lärmkartierung",
+  kueste: "Entfernung zu Nord- und Ostsee",
   strom: "Stromversorger",
 };
 
 const TAG = 24 * 60 * 60 * 1000;
 /** Gültigkeit im Cache je Thema: Zonen ändern sich selten, Karten werden laufend fortgeschrieben. */
-export const CACHE_TAGE: Record<Exclude<Thema, "strom"> | "geokodierung", number> = {
+export const CACHE_TAGE: Record<DienstThema | "geokodierung", number> = {
   geokodierung: 365,
   schneelast: 365,
   erdbeben: 365,
@@ -273,6 +283,22 @@ export function radonvorsorgegebiet(land: Land, ags: string): boolean {
   return false;
 }
 
+/** Klassen der BfS-Karte „Radon-222 in der Bodenluft“ in kBq/m³ (Legende im BfS-Geoportal): Obergrenzen, darüber „über 150“. */
+export const RADON_KLASSEN = [20, 40, 60, 80, 100, 150] as const;
+/** Rasterwert → Klasse wie in der Legende: 30,9 → „20 bis 40 kBq/m³“. */
+export function radonKlasse(kbq: number): string {
+  const i = RADON_KLASSEN.findIndex((g) => kbq < g);
+  if (i === 0) return `unter ${RADON_KLASSEN[0]} kBq/m³`;
+  if (i < 0) return `über ${RADON_KLASSEN[RADON_KLASSEN.length - 1]} kBq/m³`;
+  return `${RADON_KLASSEN[i - 1]} bis ${RADON_KLASSEN[i]} kBq/m³`;
+}
+
+/**
+ * Liegt das ganze Bundesland weiter als 30 km von Nord- und Ostsee entfernt? Für alle unterstützten Länder ja (Hessen als nächstes
+ * rund 200 km), deshalb genügt das Land. Kommt ein Küstenland dazu, braucht es hier eine Rechnung am Standort.
+ */
+export const KUESTENFERN: Record<Land, boolean> = { BW: true, BY: true, HE: true };
+
 /** Zone aus dem Text der Kartendienste. "Zone III und IIIA" → 3, "Schutzzone II" → 2. Zone I und II zusammengefasst: nicht zu trennen, also null. */
 export function wasserschutzZone(s: string | null | undefined): "1" | "2" | "3" | null {
   const t = text(s).toUpperCase();
@@ -293,6 +319,8 @@ const BW_LAERM = "https://rips-gdi.lubw.baden-wuerttemberg.de/arcgis/rest/servic
 const BFS_WMS = "https://www.imis.bfs.de/ogc/opendata/wms";
 const PHOTON = "https://photon.komoot.io/api/";
 const HOEHE = "https://api.opentopodata.org/v1/eudem25m";
+const GFZ = "https://ebz.gfz-potsdam.de/index_ug_cms.php";
+const GFZ_SEITE = "https://www.gfz.de/din4149-erdbebenzonenabfrage";
 
 const KARTEN: Record<"wasserschutz" | "hochwasser", Record<Land, { url: string; layer: string; quelle: string }>> = {
   wasserschutz: {
@@ -307,10 +335,10 @@ const KARTEN: Record<"wasserschutz" | "hochwasser", Record<Land, { url: string; 
   },
 };
 
-const VIEWER: Record<Exclude<Thema, "hoehe">, Record<Land, string>> = {
+const VIEWER: Record<Exclude<Thema, "hoehe" | "kueste">, Record<Land, string>> = {
   schneelast: { BW: "https://www.dlubal.com/de/loesungen/dienstleistungen/schneelastzonen", BY: "https://www.dlubal.com/de/loesungen/dienstleistungen/schneelastzonen", HE: "https://www.dlubal.com/de/loesungen/dienstleistungen/schneelastzonen" },
   erdbeben: {
-    BW: "https://mlw.baden-wuerttemberg.de/de/bauen-wohnen/bautechnik-und-bauoekologie/erdbebensicher-bauen",
+    BW: GFZ_SEITE,
     BY: "https://www.umweltatlas.bayern.de",
     HE: "https://geoportal.hessen.de",
   },
@@ -320,15 +348,23 @@ const VIEWER: Record<Exclude<Thema, "hoehe">, Record<Land, string>> = {
   laerm: { BW: "https://udo.lubw.baden-wuerttemberg.de/public/", BY: "https://www.umweltatlas.bayern.de", HE: "https://laerm.hessen.de" },
   strom: { BW: "https://www.marktstammdatenregister.de/MaStR", BY: "https://www.marktstammdatenregister.de/MaStR", HE: "https://www.marktstammdatenregister.de/MaStR" },
 };
-export const viewerFuer = (thema: Thema, land: Land): string | null => (thema === "hoehe" ? null : VIEWER[thema][land]);
+export const viewerFuer = (thema: Thema, land: Land): string | null => (thema === "hoehe" || thema === "kueste" ? null : VIEWER[thema][land]);
 
-/** GetFeatureInfo am Punkt: kleiner Kartenausschnitt um den Standort, abgefragt wird das mittlere Pixel. */
-export function featureInfoUrl(basis: string, layer: string, lat: number, lon: number, format = "text/xml"): string {
-  const d = 0.0005;
+/** Umkreisabfrage: halbe Kantenlänge des Ausschnitts in Grad (rund 150 m) bei nur 3 × 3 Pixeln, das mittlere Pixel deckt so die Umgebung ab. */
+export const UMKREIS = { grad: 0.0015, pixel: 3 } as const;
+
+/**
+ * GetFeatureInfo am Punkt: kleiner Kartenausschnitt um den Standort, abgefragt wird das mittlere Pixel. Mit `umkreis` ist der
+ * Ausschnitt größer und grob gerastert: Die Antwort nennt dann alles, was in der Umgebung liegt, nicht nur am Punkt.
+ */
+export function featureInfoUrl(basis: string, layer: string, lat: number, lon: number, format = "text/xml", umkreis = false): string {
+  const d = umkreis ? UMKREIS.grad : 0.0005;
+  const px = umkreis ? UMKREIS.pixel : 101;
+  const mitte = String((px - 1) / 2);
   const q = new URLSearchParams({
     SERVICE: "WMS", VERSION: "1.1.1", REQUEST: "GetFeatureInfo", SRS: "EPSG:4326",
     BBOX: [lon - d, lat - d, lon + d, lat + d].map((x) => x.toFixed(6)).join(","),
-    WIDTH: "101", HEIGHT: "101", X: "50", Y: "50", LAYERS: layer, QUERY_LAYERS: layer, STYLES: "", FORMAT: "image/png", INFO_FORMAT: format, FEATURE_COUNT: "10",
+    WIDTH: String(px), HEIGHT: String(px), X: mitte, Y: mitte, LAYERS: layer, QUERY_LAYERS: layer, STYLES: "", FORMAT: "image/png", INFO_FORMAT: format, FEATURE_COUNT: "10",
   });
   return `${basis}?${q}`;
 }
@@ -375,6 +411,47 @@ export function pegelLesen(attribute: Treffer | undefined): number | null {
   const k = Object.keys(attribute).find((x) => /pixel/i.test(x));
   const n = k ? Number(attribute[k].replace(",", ".")) : NaN;
   return Number.isFinite(n) && n > 0 ? n : null;
+}
+
+// ---------------------------------------------------------------------------
+// Erdbebenzone in Baden-Württemberg: Ortsabfrage des GFZ Potsdam (Antwort ist eine HTML-Seite)
+// ---------------------------------------------------------------------------
+
+export interface GfzOrt { name: string; plz: string; land: string; lat: number; lon: number }
+export type GfzSeite =
+  | { art: "ort"; ort: GfzOrt; zone: "keine" | "0" | "1" | "2" | "3"; untergrund: string | null }
+  | { art: "liste"; orte: GfzOrt[]; /** Wert von resultPage der nächsten Ergebnisseite */ weiter: number | null }
+  | { art: "leer" };
+
+const htmlText = (s: string) => s.replace(/&amp;/g, "&").replace(/&middot;/g, "·").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim();
+
+/** Seite der GFZ-Abfrage lesen: ein Ort mit Zone, eine Liste gleichnamiger Orte oder „keine Orte gefunden“. Alles andere: null (Fehler). */
+export function gfzLesen(html: string): GfzSeite | null {
+  if (typeof html !== "string" || !/class="ebz-container"/.test(html)) return null;
+  const KOORD = String.raw`(\d+(?:\.\d+)?)\s*°N,\s*(\d+(?:\.\d+)?)\s*°E`;
+  const ort = html.match(/<h2 class="ebz-place">([^<]*)<\/h2>/);
+  if (ort) {
+    const meta = html.match(/class="ebz-meta">\s*PLZ\s*(\d{5})\s*(?:&middot;|·)\s*([^<]*?)\s*</);
+    const wert = (label: string) => html.match(new RegExp(String.raw`${label}<\/span>\s*<span class="ebz-value">\s*([^<]*?)\s*<`))?.[1] ?? null;
+    const k = html.match(new RegExp(KOORD));
+    const z = wert("Erdbebenzone");
+    const zone = z && /^keine$/i.test(z) ? "keine" : z && /^[0-3]$/.test(z) ? (z as "0" | "1" | "2" | "3") : null;
+    if (!meta || !k || !zone) return null;
+    return { art: "ort", ort: { name: htmlText(ort[1]), plz: meta[1], land: htmlText(meta[2]), lat: Number(k[1]), lon: Number(k[2]) }, zone, untergrund: wert("Untergrundklasse") };
+  }
+  if (/class="ebz-results-table"/.test(html)) {
+    const zeile = new RegExp(String.raw`<a [^>]*>\s*([^<]*?)\s*<\/a>\s*<\/td>\s*<td>\s*([^<]*?)\s*<\/td>\s*<td>\s*(\d{5})\s*<\/td>\s*<td>\s*${KOORD}`, "g");
+    const orte = [...html.matchAll(zeile)].map((m) => ({ name: htmlText(m[1]), land: htmlText(m[2]), plz: m[3], lat: Number(m[4]), lon: Number(m[5]) }));
+    const weiter = html.match(/resultPage=(\d+)[^"]*"[^>]*>\s*(?:N(?:ä|&auml;)chste|[^<]*(?:→|&rarr;))/);
+    return { art: "liste", orte, weiter: weiter ? Number(weiter[1]) : null };
+  }
+  return /keine Orte gefunden/.test(html) ? { art: "leer" } : null;
+}
+
+/** Adresse der GFZ-Abfrage: Suche nach Namen, mit PLZ genau dieser Ort, mit `seite` eine weitere Ergebnisseite. */
+export function gfzUrl(name: string, plz?: string, seite?: number): string {
+  const q: Record<string, string> = plz ? { ortsname: name, plz, ExactMatch: "1" } : seite ? { ortsname: name, plz: "", ExactMatch: "0", resultPage: String(seite) } : { ortsname: name };
+  return `${GFZ}?${new URLSearchParams(q)}`;
 }
 
 const km = (lat1: number, lon1: number, lat2: number, lon2: number) => Math.hypot((lat1 - lat2) * 111, (lon1 - lon2) * 111 * Math.cos((lat1 * Math.PI) / 180));
@@ -452,11 +529,15 @@ export interface Dienste {
 }
 
 /** Teil des Cache-Schlüssels der Zonen: neue Tabellen gelten sofort, nicht erst nach Ablauf der Frist. */
-export const ZONEN_VERSION = "2023-02-07-b";
+export const ZONEN_VERSION = "2023-02-07-c";
 const rund = (n: number) => n.toFixed(5);
 export const adressSchluessel = (a: Anfrage) => `geokodierung|${nameSchluessel([a.strasse, a.plz, a.ort].filter(Boolean).join(" "))}`;
-const themaSchluessel = (t: Thema, land: Land, s: Standort, gemarkung: string | null) =>
-  t === "schneelast" || t === "erdbeben" || t === "radon" ? `${t}|${ZONEN_VERSION}|${land}|${s.ags ?? ""}|${t === "erdbeben" ? nameSchluessel(gemarkung ?? "") : ""}` : `${t}|${land}|${rund(s.lat)}|${rund(s.lon)}`;
+const themaSchluessel = (t: Thema, a: Anfrage, s: Standort) => {
+  const land = a.land;
+  // Erdbeben in BW hängt an der nächsten Ortsmitte: Gemarkung, Ort und der Standort auf etwa 1 km gehören zum Schlüssel
+  if (t === "erdbeben" && land === "BW") return `erdbeben|gfz|${ZONEN_VERSION}|BW|${s.ags ?? ""}|${nameSchluessel(a.gemarkung ?? "")}|${nameSchluessel(a.ort ?? "")}|${s.lat.toFixed(2)}|${s.lon.toFixed(2)}`;
+  return t === "schneelast" || t === "erdbeben" || t === "radon" ? `${t}|${ZONEN_VERSION}|${land}|${s.ags ?? ""}|${t === "erdbeben" ? nameSchluessel(a.gemarkung ?? "") : ""}` : `${t}|${land}|${rund(s.lat)}|${rund(s.lon)}`;
+};
 
 function leer(thema: Thema, land: Land, status: Exclude<Status, "ermittelt">, grund: string): Ergebnis {
   return { thema, status, wert: null, anzeige: null, quelle: null, abgerufenAm: null, grund, hinweis: null, viewer: viewerFuer(thema, land), vorgewaehlt: false };
@@ -464,7 +545,12 @@ function leer(thema: Thema, land: Land, status: Exclude<Status, "ermittelt">, gr
 
 const nichtErreichbar = "Der Dienst hat nicht geantwortet oder einen Fehler gemeldet. Bitte später erneut versuchen.";
 
-type Wertteil = Pick<Ergebnis, "wert" | "anzeige" | "quelle"> & { hinweis?: string | null; unsicher?: boolean };
+type Wertteil = Pick<Ergebnis, "wert" | "anzeige" | "quelle"> & {
+  hinweis?: string | null;
+  unsicher?: boolean;
+  /** Nur bei Standort auf Straßenebene: In der Umgebung (rund 150 m) gilt überall derselbe Wert, er darf deshalb vorausgewählt sein. */
+  umkreisGleich?: boolean;
+};
 
 /**
  * Geokodieren über Photon, höchstens drei Suchen: ganze Adresse, Straße ohne Nummer, Ort. Es zählt nur ein Treffer im Ort bzw. in der
@@ -504,23 +590,49 @@ async function geokodieren(a: Anfrage, d: Dienste): Promise<Standort | null> {
   return { lat: treffer.lat, lon: treffer.lon, genauigkeit, gemeinde: g?.name ?? treffer.ort, ags: g?.ags ?? null, bundesland: treffer.bundesland, hinweis };
 }
 
+/**
+ * Standort nur auf die Straße genau: Liegt in der Umgebung dasselbe wie am Punkt? Beim Wasserschutz dieselben Zonen (oder nirgends
+ * ein Gebiet), beim Hochwasser nirgends eine Fläche. Antwortet der Dienst darauf nicht, bleibt es bei „nicht vorausgewählt“.
+ */
+async function umkreisGleich(thema: "wasserschutz" | "hochwasser", land: Land, s: Standort, d: Dienste, amPunkt: Treffer[]): Promise<boolean> {
+  const k = KARTEN[thema][land];
+  try {
+    const umgebung = featureInfoLesen(await d.holen(featureInfoUrl(k.url, k.layer, s.lat, s.lon, "text/xml", true)));
+    if (!umgebung) return false;
+    if (thema === "hochwasser") return !umgebung.length && !amPunkt.length;
+    const zonen = (t: Treffer[]) => [...new Set(t.map((x) => `${x.Gebietsname || x.WSG_KURZNAME || x.WSG || ""}|${x.ZONE ?? ""}`))].sort().join(";");
+    return zonen(umgebung) === zonen(amPunkt);
+  } catch {
+    return false;
+  }
+}
+
 async function karteAbfragen(thema: "wasserschutz" | "hochwasser", land: Land, s: Standort, d: Dienste): Promise<Wertteil> {
+  const { treffer, wert } = await karteAmPunkt(thema, land, s, d);
+  return s.genauigkeit === "strasse" && (await umkreisGleich(thema, land, s, d, treffer)) ? { ...wert, umkreisGleich: true } : wert;
+}
+
+async function karteAmPunkt(thema: "wasserschutz" | "hochwasser", land: Land, s: Standort, d: Dienste): Promise<{ treffer: Treffer[]; wert: Wertteil }> {
   const k = KARTEN[thema][land];
   const treffer = featureInfoLesen(await d.holen(featureInfoUrl(k.url, k.layer, s.lat, s.lon)));
   if (!treffer) throw new Error(`${thema}: Antwort nicht lesbar`);
+  return { treffer, wert: karteDeuten(thema, k.quelle, treffer) };
+}
+
+function karteDeuten(thema: "wasserschutz" | "hochwasser", quelle: string, treffer: Treffer[]): Wertteil {
   if (thema === "hochwasser") {
     const name = treffer.map((x) => x["Gewässername"] || x.GEWAESSER || x.BEMERKUNG_LUBW).find(Boolean);
     return treffer.length
-      ? { wert: "ja", anzeige: `Im HQ100-Gebiet${name ? ` (${name.replace(/_/g, ", ")})` : ""}`, quelle: k.quelle }
-      : { wert: "nein", anzeige: "Nicht im kartierten HQ100-Gebiet", quelle: k.quelle, hinweis: "Kartiert sind nur die untersuchten Gewässer, Starkregen ist nicht erfasst." };
+      ? { wert: "ja", anzeige: `Im HQ100-Gebiet${name ? ` (${name.replace(/_/g, ", ")})` : ""}`, quelle }
+      : { wert: "nein", anzeige: "Nicht im kartierten HQ100-Gebiet", quelle, hinweis: "Kartiert sind nur die untersuchten Gewässer, Starkregen ist nicht erfasst." };
   }
-  if (!treffer.length) return { wert: "keine", anzeige: "Kein Wasserschutzgebiet am Standort", quelle: k.quelle };
+  if (!treffer.length) return { wert: "keine", anzeige: "Kein Wasserschutzgebiet am Standort", quelle };
   const name = treffer.map((x) => x.Gebietsname || x.WSG_KURZNAME || x.WSG).find(Boolean);
   const zonen = [...new Set(treffer.map((x) => x.ZONE).filter(Boolean))];
   const zone = zonen.length === 1 ? wasserschutzZone(zonen[0]) : null;
   const titel = `Wasserschutzgebiet${name ? ` ${name.trim().replace(/^WSG\s+/i, "").replace(/\s+,/g, ",")}` : ""}`;
-  if (zone) return { wert: zone, anzeige: `${titel}, Zone ${["I", "II", "III"][Number(zone) - 1]}`, quelle: k.quelle };
-  return { wert: "gebiet", anzeige: titel, quelle: k.quelle, hinweis: zonen.length ? `Zonenangabe der Quelle: ${zonen.join(", ")}. Die genaue Zone bitte wählen.` : "Die Quelle nennt keine Zone. Die genaue Zone bitte wählen (Auskunft: Kreisverwaltungsbehörde)." };
+  if (zone) return { wert: zone, anzeige: `${titel}, Zone ${["I", "II", "III"][Number(zone) - 1]}`, quelle };
+  return { wert: "gebiet", anzeige: titel, quelle, hinweis: zonen.length ? `Zonenangabe der Quelle: ${zonen.join(", ")}. Die genaue Zone bitte wählen.` : "Die Quelle nennt keine Zone. Die genaue Zone bitte wählen (Auskunft: Kreisverwaltungsbehörde)." };
 }
 
 async function laermAbfragen(land: Land, s: Standort, d: Dienste): Promise<Wertteil> {
@@ -567,15 +679,60 @@ async function laermAbfragen(land: Land, s: Standort, d: Dienste): Promise<Wertt
 async function radonAbfragen(land: Land, s: Standort, d: Dienste): Promise<Wertteil> {
   const ja = radonvorsorgegebiet(land, s.ags!);
   let bodenluft: string | null = null;
+  let klasse: string | null = null;
   try {
     const j = JSON.parse(await d.holen(featureInfoUrl(BFS_WMS, "opendata:radon222_boden_rfv_risikokommunikation", s.lat, s.lon, "application/json"))) as { features?: { properties?: { rn_max?: number } }[] };
     const n = j.features?.[0]?.properties?.rn_max;
-    if (typeof n === "number") bodenluft = `Radon-222 in der Bodenluft laut BfS-Rasterkarte: ${String(n).replace(".", ",")} kBq/m³ (Übersichtswert, keine Messung am Grundstück).`;
+    if (typeof n === "number") {
+      klasse = radonKlasse(n);
+      bodenluft = `Radon-222 in der Bodenluft laut BfS-Karte: ${klasse} (Rasterwert ${String(n).replace(".", ",")} kBq/m³, Übersicht, keine Messung am Grundstück).`;
+    }
   } catch {
     // Die Bodenluft ist nur eine Zusatzangabe: die Festlegung des Vorsorgegebiets steht auch ohne sie fest
     bodenluft = "Der Wert für Radon in der Bodenluft war gerade nicht abrufbar.";
   }
-  return { wert: ja ? "ja" : "nein", anzeige: ja ? "Radonvorsorgegebiet" : "Kein Radonvorsorgegebiet", quelle: RADON_QUELLE[land], hinweis: bodenluft };
+  const anzeige = `${ja ? "Radonvorsorgegebiet" : "Kein Radonvorsorgegebiet"}${klasse ? `, Bodenluft ${klasse}` : ""}`;
+  return { wert: ja ? "ja" : "nein", anzeige, quelle: klasse ? `${RADON_QUELLE[land]}; BfS, Radon-222 in der Bodenluft` : RADON_QUELLE[land], hinweis: bodenluft };
+}
+
+/**
+ * Erdbebenzone in BW über die Ortsabfrage des GFZ: gesucht wird nach Gemarkung, Ort und Gemeinde (in dieser Reihenfolge), es zählt
+ * nur ein Ort in Baden-Württemberg nahe am Standort. Hinaus geht nur der Ortsname. Kein passender Ort: Grund statt Wert.
+ */
+async function erdbebenGfz(a: Anfrage, s: Standort, d: Dienste): Promise<Wertteil | { grund: string }> {
+  const namen = [...new Map([a.gemarkung, a.ort, s.gemeinde].flatMap((n) => (n && nameSchluessel(n) ? [[nameSchluessel(n), n] as const] : []))).values()];
+  const passt = (o: GfzOrt) => LAND_NAMEN[umlaute(o.land.toLowerCase())] === "BW" && km(s.lat, s.lon, o.lat, o.lon) <= MAX_ERDBEBEN_ORT_KM;
+  const seite = async (url: string) => {
+    const g = gfzLesen(await d.holen(url));
+    if (!g) throw new Error("erdbeben: Antwort nicht lesbar");
+    return g;
+  };
+  const wert = (g: Extract<GfzSeite, { art: "ort" }>): Wertteil => ({
+    wert: g.zone,
+    anzeige: g.zone === "keine" ? "Keine Erdbebenzone" : `Zone ${g.zone}`,
+    quelle: "GFZ Potsdam, Zuordnung von Orten zu Erdbebenzonen (DIN EN 1998-1/NA:2011-01, ehemals DIN 4149)",
+    hinweis: `Gilt für die Ortsmitte von ${g.ort.name} (PLZ ${g.ort.plz})${g.untergrund ? `, Untergrundklasse ${g.untergrund}` : ""}. Informativ: Verbindlich ist in Baden-Württemberg die Karte der Erdbebenzonen 1:350 000, an Zonengrenzen kann die Gemarkung abweichen.`,
+  });
+  for (const name of namen) {
+    let g = await seite(gfzUrl(name));
+    for (let n = 1; ; n++) {
+      if (g.art === "ort") {
+        if (passt(g.ort)) return wert(g);
+        break;
+      }
+      if (g.art === "leer") break;
+      const gleich = (o: GfzOrt) => (nameSchluessel(o.name) === nameSchluessel(name) ? 0 : 1);
+      const naechster = g.orte.filter(passt).sort((x, y) => gleich(x) - gleich(y) || km(s.lat, s.lon, x.lat, x.lon) - km(s.lat, s.lon, y.lat, y.lon))[0];
+      if (naechster) {
+        const genau = await seite(gfzUrl(naechster.name, naechster.plz));
+        if (genau.art === "ort" && passt(genau.ort)) return wert(genau);
+        break;
+      }
+      if (g.weiter === null || n >= GFZ_MAX_SEITEN) break;
+      g = await seite(gfzUrl(name, undefined, g.weiter));
+    }
+  }
+  return { grund: `Die Ortsabfrage des GFZ kennt in der Nähe des Standorts keinen Ort namens ${namen.map((n) => `„${n}“`).join(" oder ")}. Bitte dort mit dem Ortsnamen suchen oder die Karte der Erdbebenzonen 1:350 000 nutzen.` };
 }
 
 async function hoeheAbfragen(s: Standort, d: Dienste): Promise<Wertteil> {
@@ -624,21 +781,25 @@ export async function analysieren(a: Anfrage, d: Dienste): Promise<StandortAntwo
     return { ok: false, code: "bundesland_passt_nicht", message: `Die Adresse liegt laut Adresssuche in ${s.bundesland}, am Projekt steht ${land}. Bitte Bundesland und Bauort prüfen.` };
   }
 
-  const keys = Object.fromEntries(THEMEN.filter((t) => t !== "strom").map((t) => [t, themaSchluessel(t, land, s, a.gemarkung)])) as Record<Exclude<Thema, "strom">, string>;
+  const keys = Object.fromEntries(THEMEN.filter((t) => t !== "strom" && t !== "kueste").map((t) => [t, themaSchluessel(t, a, s)])) as Record<DienstThema, string>;
   const cache = await d.cacheLesen(Object.values(keys), jetzt);
 
+  /** Themen, deren Wert trotz Standort auf Straßenebene in der ganzen Umgebung gilt */
+  const imUmkreisGleich = new Set<Thema>();
   const ausCache = (thema: Thema, key: string): Ergebnis | null => {
     const c = cache.get(key);
     if (!c) return null;
     const w = c.wert as Wertteil;
+    if (w.umkreisGleich) imUmkreisGleich.add(thema);
     return { thema, status: "ermittelt", wert: w.wert, anzeige: w.anzeige, quelle: w.quelle, abgerufenAm: c.abgerufenAm, grund: null, hinweis: w.hinweis ?? null, viewer: null, vorgewaehlt: !w.unsicher };
   };
-  const speichern = async (thema: Exclude<Thema, "strom">, w: Wertteil): Promise<Ergebnis> => {
+  const speichern = async (thema: DienstThema, w: Wertteil): Promise<Ergebnis> => {
+    if (w.umkreisGleich) imUmkreisGleich.add(thema);
     await d.cacheSchreiben({ schluessel: keys[thema], thema, wert: w, abgerufenAm: iso, gueltigBis: gueltigBis(thema) });
     return { thema, status: "ermittelt", wert: w.wert, anzeige: w.anzeige, quelle: w.quelle, abgerufenAm: iso, grund: null, hinweis: w.hinweis ?? null, viewer: null, vorgewaehlt: !w.unsicher };
   };
   /** Ein Thema mit Dienstabfrage: Cache, sonst Abfrage. Fehler bleiben beim Thema. */
-  const mitDienst = async (thema: Exclude<Thema, "strom">, abfrage: () => Promise<Wertteil>): Promise<Ergebnis> => {
+  const mitDienst = async (thema: DienstThema, abfrage: () => Promise<Wertteil>): Promise<Ergebnis> => {
     const c = ausCache(thema, keys[thema]);
     if (c) return c;
     try {
@@ -653,6 +814,16 @@ export async function analysieren(a: Anfrage, d: Dienste): Promise<StandortAntwo
     if (!s.ags) return leer(thema, land, "nicht_ermittelbar", `Die Gemeinde „${s.gemeinde ?? a.ort ?? ""}“ steht so nicht im amtlichen Gemeindeverzeichnis. Bitte den Bauort prüfen.`);
     const c = ausCache(thema, keys[thema]);
     if (c) return c;
+    if (thema === "erdbeben" && land === "BW") {
+      // Für BW gibt es keine DIBt-Tabelle: Ortsabfrage des GFZ. Ein fehlender Ort ist kein Fehler des Dienstes und wird nicht gespeichert.
+      try {
+        const w = await erdbebenGfz(a, s, d);
+        return "grund" in w ? leer(thema, land, "nicht_ermittelbar", w.grund) : await speichern(thema, w);
+      } catch (e) {
+        console.error(`standort-analyse: erdbeben: ${e instanceof Error ? e.message : "Fehler"}`);
+        return leer(thema, land, "fehler", nichtErreichbar);
+      }
+    }
     const z = thema === "schneelast" ? schneelastZone(d.tabellen, land, s.ags, s.gemeinde ?? "") : erdbebenZone(d.tabellen, land, s.ags, a.gemarkung);
     if (z.zone === null) return leer(thema, land, "nicht_ermittelbar", z.grund);
     const unsicher = "unsicher" in z ? z.unsicher : undefined;
@@ -669,11 +840,11 @@ export async function analysieren(a: Anfrage, d: Dienste): Promise<StandortAntwo
     return speichern(thema, w);
   };
 
-  const braucht = (thema: Exclude<Thema, "strom">) => !cache.has(keys[thema]);
+  const braucht = (thema: DienstThema) => !cache.has(keys[thema]);
   const genau = s.genauigkeit !== "ort";
   const punkt = (thema: "wasserschutz" | "hochwasser" | "laerm" | "hoehe") => (genau ? braucht(thema) : false);
-  // Radon braucht den Gemeindeschlüssel
-  const dienstNoetig = punkt("wasserschutz") || punkt("hochwasser") || punkt("hoehe") || punkt("laerm") || (!!s.ags && braucht("radon"));
+  // Radon und die Erdbebenzone in BW brauchen den Gemeindeschlüssel
+  const dienstNoetig = punkt("wasserschutz") || punkt("hochwasser") || punkt("hoehe") || punkt("laerm") || (!!s.ags && (braucht("radon") || (land === "BW" && braucht("erdbeben"))));
   if (dienstNoetig && !(await limitPruefen())) return limitFehler;
 
   const nurOrt = (thema: Thema) => leer(thema, land, "nicht_ermittelbar", a.strasse ? "Die Adresse wurde nur auf Ortsebene gefunden. Für diese Abfrage braucht es den genauen Standort." : "Es ist keine Straße eingetragen. Für diese Abfrage braucht es den genauen Standort. Bitte die Bauadresse ergänzen.");
@@ -685,16 +856,20 @@ export async function analysieren(a: Anfrage, d: Dienste): Promise<StandortAntwo
     genau ? mitDienst("wasserschutz", () => karteAbfragen("wasserschutz", land, s, d)) : nurOrt("wasserschutz"),
     genau ? mitDienst("hochwasser", () => karteAbfragen("hochwasser", land, s, d)) : nurOrt("hochwasser"),
     genau ? mitDienst("laerm", () => laermAbfragen(land, s, d)) : nurOrt("laerm"),
+    KUESTENFERN[land]
+      ? { thema: "kueste", status: "ermittelt", wert: "ueber30", anzeige: `Radius über ${KUESTE_GRENZE_KM} km`, quelle: "Lage des Bundeslands (weit im Binnenland)", abgerufenAm: iso, grund: null, hinweis: null, viewer: null, vorgewaehlt: true }
+      : leer("kueste", land, "nicht_ermittelbar", "Für dieses Bundesland ist die Entfernung zur Küste nicht hinterlegt."),
     leer("strom", land, "nicht_ermittelbar", "Es gibt keine amtliche, frei nutzbare Zuordnung von Standort zu Netzbetreiber. Das Marktstammdatenregister führt die Betreiber, aber keine Netzgebiete."),
   ]);
 
-  // Nur auf Straßenebene gefunden: Kartenwerte nicht vorauswählen
+  // Nur auf Straßenebene gefunden: Kartenwerte nicht vorauswählen, außer in der Umgebung gilt überall derselbe Wert
   const ungenau = s.genauigkeit === "strasse";
-  const fertig = ergebnisse.map((e) =>
-    ungenau && e.status === "ermittelt" && ["hoehe", "wasserschutz", "hochwasser", "laerm"].includes(e.thema)
-      ? { ...e, vorgewaehlt: false, hinweis: [s.hinweis ?? "Die Hausnummer wurde nicht gefunden, der Standort ist nur auf die Straße genau.", e.hinweis].filter(Boolean).join(" ") }
-      : e,
-  );
+  const strassenHinweis = s.hinweis ?? "Die Hausnummer wurde nicht gefunden, der Standort ist nur auf die Straße genau.";
+  const fertig = ergebnisse.map((e) => {
+    if (!ungenau || e.status !== "ermittelt" || !["hoehe", "wasserschutz", "hochwasser", "laerm"].includes(e.thema)) return e;
+    if (imUmkreisGleich.has(e.thema)) return { ...e, hinweis: [strassenHinweis, "In der Umgebung (rund 150 m) gilt überall derselbe Wert.", e.hinweis].filter(Boolean).join(" ") };
+    return { ...e, vorgewaehlt: false, hinweis: [strassenHinweis, e.hinweis].filter(Boolean).join(" ") };
+  });
   return { ok: true, adresse: adresseText(a), bundesland: land, gemeinde: s.gemeinde, genauigkeit: s.genauigkeit, ergebnisse: fertig, verwaltung: verwaltungZu(d.tabellen, s.ags) };
 }
 

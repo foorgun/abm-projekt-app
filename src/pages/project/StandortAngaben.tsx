@@ -109,7 +109,7 @@ export function StandortAngaben({ project, data, vorlage }: { project: Project; 
             <>
               <p className="field-hint" role="status">
                 Standort: <strong>{antwort.adresse}</strong> ({antwort.bundesland}
-                {antwort.gemeinde ? `, Gemeinde ${antwort.gemeinde}` : ""}). {antwort.genauigkeit === "haus" ? "Auf das Haus genau." : antwort.genauigkeit === "strasse" ? "Nur auf die Straße genau: Kartenwerte sind deshalb nicht angehakt." : "Nur auf den Ort genau: Kartenwerte sind nicht abgefragt."}
+                {antwort.gemeinde ? `, Gemeinde ${antwort.gemeinde}` : ""}). {antwort.genauigkeit === "haus" ? "Auf das Haus genau." : antwort.genauigkeit === "strasse" ? "Nur auf die Straße genau: Kartenwerte sind nur angehakt, wenn in der Umgebung überall dasselbe gilt." : "Nur auf den Ort genau: Kartenwerte sind nicht abgefragt."}
               </p>
               <ul className="pp-standort-liste">
                 {antwort.ergebnisse.map((e) => (
@@ -147,7 +147,7 @@ export function StandortAngaben({ project, data, vorlage }: { project: Project; 
                   Verwerfen
                 </Button>
               </div>
-              <p className="field-hint">Amtliche Übersichtsdaten ohne Gewähr, bitte prüfen. Adresssuche: © OpenStreetMap-Mitwirkende (ODbL), Photon. Gemeinden: Statistisches Bundesamt (Destatis), Anschriften der Verwaltungen: Statistische Ämter des Bundes und der Länder. Daten aus dem Umweltinformationssystem der LUBW, des Bayerischen Landesamts für Umwelt (www.lfu.bayern.de) und des HLNUG.</p>
+              <p className="field-hint">Amtliche Übersichtsdaten ohne Gewähr, bitte prüfen. Adresssuche: © OpenStreetMap-Mitwirkende (ODbL), Photon. Gemeinden: Statistisches Bundesamt (Destatis), Anschriften der Verwaltungen: Statistische Ämter des Bundes und der Länder. Erdbebenzone in Baden-Württemberg: GFZ Potsdam (informativ). Radon in der Bodenluft: Bundesamt für Strahlenschutz. Daten aus dem Umweltinformationssystem der LUBW, des Bayerischen Landesamts für Umwelt (www.lfu.bayern.de) und des HLNUG.</p>
             </>
           )}
           {speicherFehler && (

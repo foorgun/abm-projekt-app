@@ -16,6 +16,7 @@ Länder: BW, BY, HE. Andere Länder bekommen die Meldung „noch nicht verfügba
 | Radon | Radio `Radon`: ja, nein | kein Feld |
 | Hochwasser | kein Feld | kein Feld |
 | Lärm | nur „Schallschutz Auflagen seitens B-Plan“ | Lärmpegelbereiche I bis V nach DIN 4109 |
+| Entfernung zu Nord- und Ostsee | kein Feld | Kontrollkästchen 2.27 (< 30 km), 2.28 (> 30 km) |
 | Stromversorger | Beteiligte `StromName` usw. | Beteiligte, Textfeld 1.22 usw. |
 | Höhe | `undefined.Text2` „Höhe über NHN“ | Textfeld 2.01 „Höhe über NN“ mit Nullpunkt RFB/FFB |
 
@@ -36,9 +37,11 @@ Schwabenhaus legt jede Radio-Auswahl dreifach übereinander. Gesetzt wird die ob
 | Gemeindeverwaltung (Seite 1) | Statistische Ämter des Bundes und der Länder, [Anschriften der Gemeinde- und Stadtverwaltungen](https://www.statistikportal.de/de/veroeffentlichungen/anschriftenverzeichnis) (Stand 31.01.2026), eingebaut als `verwaltungen.ts` | „Die Nutzung der Daten ist uneingeschränkt“, Vervielfältigung und Verbreitung mit Quellenangabe gestattet. | Über den Gemeindeschlüssel. Name der Verwaltung, Anschrift, E-Mail (fehlt bei 210 von 3578), **kein Telefon**. Bei Mitgliedern einer Verwaltungsgemeinschaft die Verwaltung der Gemeinde selbst. |
 | Gemeinde | Statistisches Bundesamt, Gemeindeverzeichnis GV-ISys (Stand 30.09.2026), eingebaut als `gemeinden.ts` | „Vervielfältigung und Verbreitung, auch auszugsweise, mit Quellenangabe gestattet.“ | Über den Namen aus der Adresssuche, bei Namensgleichheit die nächste Gemeinde. Unklar: nicht ermittelbar. |
 | Schneelast | DIBt, Zuordnung nach Verwaltungsgrenzen (Stand 07.02.2023), eingebaut als `zonen.ts` | Auf der Seite keine Lizenz genannt. Verbindlich sind laut DIBt die Bekanntmachungen der Länder. | Gemeinde bzw. Kreis. Die Städte Ulm und Kassel stehen nicht in der Tabelle. |
-| Erdbeben | DIBt, Zuordnung (Stand 02.06.2022), BY und HE | wie oben | Gemarkung. BW fehlt: Das Land verweist nur auf die Karte 1:350 000. |
+| Erdbeben BY, HE | DIBt, Zuordnung (Stand 02.06.2022) | wie oben | Gemarkung. |
+| Erdbeben BW | GFZ Potsdam, [Zuordnung von Orten zu Erdbebenzonen](https://www.gfz.de/din4149-erdbebenzonenabfrage) nach DIN EN 1998-1/NA:2011-01 (ehemals DIN 4149), Abfrage `ebz.gfz-potsdam.de` | Öffentliches Formular, keine Lizenz und keine Regel zu automatischen Abfragen genannt. Laut GFZ „informativ“ und „ohne Gewähr“; verbindlich ist die Karte des Landes 1:350 000. | Ortsmitte des nächsten Orts (Gemarkung, Ort oder Gemeinde, höchstens 10 km vom Standort). An Zonengrenzen kann die Gemarkung abweichen. Dazu die Untergrundklasse als Hinweis. |
+| Küste | keine Abfrage: BW, BY und HE liegen weit über 30 km von Nord- und Ostsee | – | Bundesland |
 | Höhe | EU-DEM 25 m über Open Topo Data | Copernicus, Quellenangabe nötig. Öffentliche API: 1 Anfrage/s, 1000/Tag, keine Nutzungsbedingungen und keine Verfügbarkeitszusage. | ±7 m RMSE |
-| Radon | BW: Liste des Umweltministeriums (15.06.2021). BY: BayMBl. 2021 Nr. 63. HE: laut BfS keine Gebiete. Dazu BfS-WMS Radon-222 in der Bodenluft. | Festlegungen sind Amtsblatt bzw. Ministeriumsliste. BfS-Dienst: Gebühren und Zugriff „NONE“, keine Lizenz genannt. | Gemeinde bzw. Kreis; Bodenluft als Rasterwert (Übersicht). |
+| Radon | BW: Liste des Umweltministeriums (15.06.2021). BY: BayMBl. 2021 Nr. 63. HE: laut BfS keine Gebiete. Dazu BfS-WMS Radon-222 in der Bodenluft, angezeigt als Klasse der Legende im BfS-Geoportal (unter 20, 20 bis 40, … über 150 kBq/m³). | Festlegungen sind Amtsblatt bzw. Ministeriumsliste. BfS-Dienst: Gebühren und Zugriff „NONE“, keine Lizenz genannt. | Gemeinde bzw. Kreis; Bodenluft als Rasterwert (Übersicht). |
 | Wasserschutz | BW: LUBW WMS Wasserschutzgebietszone. BY: LfU `wasser/wsg`. HE: HLNUG `bewirtschaftungsgebiete`. | BW: UIS-Nutzungsvereinbarung, „Grundlage: Daten aus dem Umweltinformationssystem (UIS) der LUBW“; WMS-Abfragen dort nicht ausdrücklich geregelt. BY und HE: CC BY 4.0. | Punkt. Nicht rechtsverbindlich. BY ohne Zonen, BW fasst Zone I und II zusammen. |
 | Hochwasser | BW: LUBW WMS Überschwemmungsgebiet. BY: LfU `wasser/ueberschwemmungsgebiete`. HE: HLNUG `gebiete_naturbedingter_risiken`. | wie Wasserschutz | HQ100 an kartierten Gewässern, kein Starkregen. |
 | Lärm | BW: LUBW ArcGIS-REST `wfs/Umgebungslaermkartierung_Strassenenverkehrslaerm_24_Stunden` (laut UDO-Karte Kartierung 2022), nur Straße, LDEN in 5-dB-Stufen. BY: LfU `laerm/hauptverkehrsstrassen` (2022). HE: HLNUG Umweltatlas, ArcGIS-REST `laerm_oden` (2022). | BW: im Dienst keine Lizenz genannt, wie Wasserschutz (UIS-Nutzungsvereinbarung); bitte klären. BY: CC BY 4.0. HE: im Dienst nur © HLNUG, für andere HLNUG-Dienste CC BY 4.0; bitte klären. | BW: Hauptverkehrsstraßen, für Ulm und Stuttgart keine Werte (Test 10.11.2026), dort kartieren vermutlich die Städte selbst. BY nur außerhalb der Ballungsräume, HE weitgehend alle Straßen. |
@@ -50,6 +53,16 @@ Nicht automatisch:
 - **Nominatim:** sperrt die Server von Supabase („Access denied“, HTTP 403). Deshalb Photon. **Overpass:** Die Regeln nennen eine App als Backend auf den öffentlichen Servern problematisch.
 
 Grenze der Adresssuche: Fehlt die Straße in den OSM-Daten oder ist sie anders geschrieben, gilt der Standort nur als Ort. Zonen und Radon gehen dann, Kartenabfragen nicht.
+
+**Nur auf die Straße genau** (Hausnummer fehlt in OSM, im Neubaugebiet die Regel): Kartenwerte sind nicht angehakt. Ausnahme Wasserschutz
+und Hochwasser: Eine zweite, grobe Abfrage (Ausschnitt von rund 150 m mit 3 × 3 Pixeln, `UMKREIS` in `logic.ts`) nennt alles, was in der
+Umgebung liegt. Zeigt sie dasselbe wie der Punkt (dieselbe Zone bzw. nirgends ein Gebiet), ist der Wert angehakt und der Hinweis sagt das.
+Im HQ100-Gebiet und an Zonengrenzen bleibt es beim bewussten Anhaken. Getestet am 28.11.2026 gegen LUBW, LfU und HLNUG: An einer
+Gebietsgrenze der LUBW meldete die grobe Abfrage das Gebiet noch 250 m außerhalb.
+
+**Erdbeben BW:** An das GFZ geht nur der Ortsname (Gemarkung, Ort, Gemeinde), nie die Straße. Je Suchname höchstens drei Ergebnisseiten
+(`GFZ_MAX_SEITEN`), dann eine Abfrage mit PLZ für genau diesen Ort. Kennt das GFZ keinen passenden Ort, heißt es „nicht ermittelbar“ mit
+Link zur Abfrageseite; das wird nicht gespeichert.
 
 ## Cache und Limit
 
@@ -68,7 +81,7 @@ Die Gemeindeverwaltung erscheint in der Liste der Standortangaben als Zeile „G
 Gemeinde, ist sie angehakt; „Alle übernehmen“ trägt dann Name, Anschrift und E-Mail bei der Beteiligten „Gemeinde“ ein. Eine
 schon eingetragene Gemeinde wird nur ersetzt, wenn man die Zeile selbst anhakt (bei derselben Gemeinde bleiben Tel. und Fax).
 
-Das Skript bricht ab, wenn die Tabellen nicht zur erwarteten Form passen. Danach `ZONEN_VERSION` in `logic.ts` hochsetzen und die Tests laufen lassen: Sie prüfen, dass jede namentliche Ausnahme genau eine Gemeinde des Kreises trifft.
+Das Skript bricht ab, wenn die Tabellen nicht zur erwarteten Form passen. Danach `ZONEN_VERSION` in `logic.ts` hochsetzen (gilt auch, wenn sich die Darstellung von Radon oder Erdbeben ändert: Der Cache wird sonst erst nach Ablauf der Frist erneuert) und die Tests laufen lassen: Sie prüfen, dass jede namentliche Ausnahme genau eine Gemeinde des Kreises trifft.
 
 ## Einrichten
 

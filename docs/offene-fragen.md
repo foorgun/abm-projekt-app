@@ -126,7 +126,10 @@ Nicht geraten, sondern gesammelt. Antworten bitte direkt hier eintragen.
 ## Zu den Standortangaben (Planungsprotokoll)
 
 - **Schneelast Ulm und Kassel:** Beide Städte fehlen in der DIBt-Tabelle. Die App meldet „nicht ermittelbar“. Beim DIBt nachfragen (dibt@dibt.de)?
-- **Erdbeben BW:** Es gibt nur die amtliche Karte. Der LUBW-Datensatz „Erdbebenzone und Geologische Untergrundklasse“ ist zugangsgeschützt, laut Metadaten kostenlos oder nach Aufwand bestellbar. Bestellen und einbauen?
+- **Erdbeben BW:** Seit 28.11.2026 aus der Ortsabfrage des GFZ Potsdam (Ortsmitte, laut GFZ „informativ“), vorausgewählt mit Hinweis. Ist das die Seite, die ihr bisher per PLZ nutzt, und reicht „informativ“? Verbindlich bleibt die Karte 1:350 000; der LUBW-Datensatz „Erdbebenzone und Geologische Untergrundklasse“ ist zugangsgeschützt, laut Metadaten kostenlos oder nach Aufwand bestellbar. Zusätzlich bestellen? Das GFZ nennt keine Regel zu automatischen Abfragen: dort nachfragen?
+- **Radon Bodenluft:** Die App zeigt die Klasse der BfS-Legende (z. B. „20 bis 40 kBq/m³“) neben dem Vorsorgegebiet. Im Schwabenhaus-PDF gibt es nur „ja/nein“. Soll die Klasse irgendwo ins PDF?
+- **Wasserschutz ohne Hausnummer:** Findet die Adresssuche nur die Straße, ist der Wert jetzt trotzdem angehakt, wenn im Umkreis von rund 150 m überall dasselbe gilt. Passt der Umkreis?
+- **Küstenentfernung:** Für BW, BY und HE fest „Radius > 30 km“ (nur FB-22). Kommt je ein Küstenland dazu?
 - **Radon Schwabenhaus:** Die Frage im PDF lautet „Maßnahmen erforderlich“. Annahme: „ja“ genau im Radonvorsorgegebiet. Stimmt das so?
 - **Lizenz:** Lärmdienst HLNUG (`laerm_oden`) und die UIS-Nutzungsvereinbarung der LUBW regeln automatische Abfragen nicht ausdrücklich. Der LUBW-Lärmdienst (Straßenverkehr) nennt gar keine Lizenz. Bei HLNUG und LUBW nachfragen?
 - **Lärm BW in großen Städten:** Für Ulm und Stuttgart liefert der LUBW-Dienst keine Werte; die App zeigt dann „Kein kartierter Straßenlärm“ mit Hinweis. Braucht es dort die Lärmkarten der Städte?
