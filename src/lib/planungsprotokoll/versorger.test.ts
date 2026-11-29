@@ -91,8 +91,11 @@ describe("Wasserhärte", () => {
 
   it("ein Wert: Bereich aus den °dH, nicht aus der Angabe der Seite", () => {
     expect(haerteLesen({ dh_von: 15.23, dh_bis: 15.23, bereich: "mittel", quelle: "https://example.org/wasser", hinweis: "Zone Hochbehälter Nord" })).toEqual({
-      dhVon: 15.2, dhBis: 15.2, bereich: "hart", quelle: "https://example.org/wasser", hinweis: "Zone Hochbehälter Nord",
+      dhVon: 15.2, dhBis: 15.2, bereich: "hart", sicher: false, quelle: "https://example.org/wasser", hinweis: "Zone Hochbehälter Nord",
     });
+    // sicher nur mit ausdrücklichem true
+    expect(haerteLesen({ dh_von: 15, dh_bis: 15, sicher: true })!.sicher).toBe(true);
+    expect(haerteLesen({ dh_von: 15, dh_bis: 15, sicher: "ja" })!.sicher).toBe(false);
     expect(haerteLesen({ dh_von: 24, dh_bis: null, bereich: "hart" })).toMatchObject({ dhVon: 24, dhBis: 24, bereich: "sehr_hart", quelle: null });
   });
 
@@ -104,7 +107,7 @@ describe("Wasserhärte", () => {
   });
 
   it("nur der Bereich: gilt, bei „hart“ mit Hinweis auf „sehr hart“", () => {
-    expect(haerteLesen({ dh_von: null, dh_bis: null, bereich: "Mittel" })).toEqual({ dhVon: null, dhBis: null, bereich: "mittel", quelle: null, hinweis: null });
+    expect(haerteLesen({ dh_von: null, dh_bis: null, bereich: "Mittel" })).toEqual({ dhVon: null, dhBis: null, bereich: "mittel", sicher: false, quelle: null, hinweis: null });
     expect(haerteLesen({ bereich: "hart" })!.hinweis).toMatch(/21,3 °dH/);
     expect(haerteLesen({ bereich: "sehr hart" })!.bereich).toBe("sehr_hart");
   });
@@ -117,8 +120,8 @@ describe("Wasserhärte", () => {
   });
 
   it("aus der Antwort der KI: Härte hängt am Wasserversorger", () => {
-    const v = antwortLesen(JSON.stringify({ wasser: { name: "Stadtwerke Musterstadt", sicherheit: "hoch", haerte: { dh_von: 7, dh_bis: 7, bereich: "weich", quelle: "https://example.org/h" } } }))!;
-    expect(v.wasser?.haerte).toEqual({ dhVon: 7, dhBis: 7, bereich: "weich", quelle: "https://example.org/h", hinweis: null });
+    const v = antwortLesen(JSON.stringify({ wasser: { name: "Stadtwerke Musterstadt", sicherheit: "hoch", haerte: { dh_von: 7, dh_bis: 7, bereich: "weich", sicher: true, quelle: "https://example.org/h" } } }))!;
+    expect(v.wasser?.haerte).toEqual({ dhVon: 7, dhBis: 7, bereich: "weich", sicher: true, quelle: "https://example.org/h", hinweis: null });
   });
 
   it("als Standortangabe: Klartext mit °dH, Quelle und ob von Hand geändert", () => {

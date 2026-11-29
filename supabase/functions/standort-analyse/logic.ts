@@ -609,7 +609,8 @@ async function umkreisGleich(thema: "wasserschutz" | "hochwasser", land: Land, s
 
 async function karteAbfragen(thema: "wasserschutz" | "hochwasser", land: Land, s: Standort, d: Dienste): Promise<Wertteil> {
   const { treffer, wert } = await karteAmPunkt(thema, land, s, d);
-  return s.genauigkeit === "strasse" && (await umkreisGleich(thema, land, s, d, treffer)) ? { ...wert, umkreisGleich: true } : wert;
+  // Auf Straßenebene steht immer dabei, ob die Umgebung geprüft ist (auch "nein"): daran erkennt der Cache ältere Einträge
+  return s.genauigkeit === "strasse" ? { ...wert, umkreisGleich: await umkreisGleich(thema, land, s, d, treffer) } : wert;
 }
 
 async function karteAmPunkt(thema: "wasserschutz" | "hochwasser", land: Land, s: Standort, d: Dienste): Promise<{ treffer: Treffer[]; wert: Wertteil }> {
@@ -790,6 +791,8 @@ export async function analysieren(a: Anfrage, d: Dienste): Promise<StandortAntwo
     const c = cache.get(key);
     if (!c) return null;
     const w = c.wert as Wertteil;
+    // Einträge von vor der Umkreisprüfung (oder aus einer Analyse auf das Haus genau) kennen die Umgebung nicht: neu abfragen
+    if (s.genauigkeit === "strasse" && (thema === "wasserschutz" || thema === "hochwasser") && w.umkreisGleich === undefined) return null;
     if (w.umkreisGleich) imUmkreisGleich.add(thema);
     return { thema, status: "ermittelt", wert: w.wert, anzeige: w.anzeige, quelle: w.quelle, abgerufenAm: c.abgerufenAm, grund: null, hinweis: w.hinweis ?? null, viewer: null, vorgewaehlt: !w.unsicher };
   };
@@ -840,7 +843,7 @@ export async function analysieren(a: Anfrage, d: Dienste): Promise<StandortAntwo
     return speichern(thema, w);
   };
 
-  const braucht = (thema: DienstThema) => !cache.has(keys[thema]);
+  const braucht = (thema: DienstThema) => !ausCache(thema, keys[thema]);
   const genau = s.genauigkeit !== "ort";
   const punkt = (thema: "wasserschutz" | "hochwasser" | "laerm" | "hoehe") => (genau ? braucht(thema) : false);
   // Radon und die Erdbebenzone in BW brauchen den Gemeindeschlüssel

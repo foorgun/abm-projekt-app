@@ -192,6 +192,19 @@ describe("PlanungsprotokollTab: Angaben für Seite 1", () => {
     await uebernehmen();
     expect(await haerte()).toMatchObject({ wert: "sehr_hart", anzeige: "sehr hart (15,2 °dH)", geaendert: true });
 
+    // Härte nur vom Vorlieferanten (unsicher): gezeigt, aber nicht vorgewählt
+    const roh = await repo.versorgerSuchen({ plz: "89134", ort: "Blaustein", ortsteil: null, bundesland: null });
+    if (!roh.ok) throw new Error("Demo-Suche");
+    await repo.saveStandortAngaben(projectId, {});
+    const suche = vi.spyOn(repo, "versorgerSuchen").mockResolvedValue({ ...roh, vorschlaege: { ...roh.vorschlaege, wasser: { ...roh.vorschlaege.wasser!, haerte: { ...roh.vorschlaege.wasser!.haerte!, sicher: false } } } });
+    await warten();
+    await act(async () => knopf(/Behörden und Versorger ermitteln/).click());
+    await warten();
+    expect(box().checked).toBe(false);
+    expect((host.querySelector('select[aria-label="Härtebereich"]') as HTMLSelectElement).value).toBe("hart");
+    expect(host.querySelector(".pp-versorger")?.textContent).toContain("unsicher");
+    suche.mockRestore();
+
     // Suche ohne Härte: Zeile bleibt, nichts ist vorgewählt, Wahl von Hand geht
     const demo = await repo.versorgerSuchen({ plz: "89134", ort: "Blaustein", ortsteil: null, bundesland: null });
     if (!demo.ok) throw new Error("Demo-Suche");

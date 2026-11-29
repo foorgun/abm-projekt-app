@@ -669,6 +669,22 @@ describe("Analyse", () => {
     expect([...cache.values()].find((x) => x.thema === "wasserschutz")!.wert).toMatchObject({ umkreisGleich: true });
   });
 
+  it("Cache-Eintrag von vor der Umkreisprüfung: auf Straßenebene wird neu abgefragt (zählt zum Limit), auf das Haus genau nicht", async () => {
+    const { d, cache, hol, limit } = aufbau((u) => (u.includes("photon") ? STRASSE : u.includes("wasser/wsg") ? LEER : antworten(u)));
+    await ergebnis(ANFRAGE, d);
+    for (const x of cache.values()) if (x.thema === "wasserschutz" || x.thema === "hochwasser") delete (x.wert as { umkreisGleich?: boolean }).umkreisGleich;
+    const n = hol.mock.calls.length;
+    const { von } = await ergebnis(ANFRAGE, d);
+    expect(von("wasserschutz")).toMatchObject({ wert: "keine", vorgewaehlt: true });
+    expect(hol.mock.calls.slice(n).filter(([u]) => umkreis(u)).length).toBe(2);
+    expect(limit).toHaveBeenCalledTimes(2);
+    // geprüft und verschieden ("nein") ist ein gültiger Eintrag: keine neue Abfrage
+    for (const x of cache.values()) if (x.thema === "wasserschutz" || x.thema === "hochwasser") (x.wert as { umkreisGleich?: boolean }).umkreisGleich = false;
+    const m = hol.mock.calls.length;
+    expect((await ergebnis(ANFRAGE, d)).von("wasserschutz").vorgewaehlt).toBe(false);
+    expect(hol.mock.calls.length).toBe(m);
+  });
+
   it("Umkreis beim Wasserschutz: dieselbe Zone ringsum zählt, eine zweite Zone in der Nähe nicht; im HQ100-Gebiet wird nie vorausgewählt", async () => {
     const gleich = aufbau((u) => (u.includes("photon") ? STRASSE : u.includes("wasser/wsg") ? WSG_ZONE("Zone III und IIIA") : umkreis(u) ? LEER : antworten(u)));
     expect((await ergebnis(ANFRAGE, gleich.d)).von("wasserschutz")).toMatchObject({ wert: "3", vorgewaehlt: true });

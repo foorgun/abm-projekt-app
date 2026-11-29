@@ -829,7 +829,8 @@ Westnetz-Abfrage „Bin ich im Netzgebiet?“.
   (Seite 9, Radio `Trinkwasserbereich`) kreuzt dann „hart“ an. Reicht eine Spanne über eine Grenze, bleibt der Bereich offen
   und muss gewählt werden.
 - **Übernahme:** eigene Zeile im Vorschlag, der Bereich lässt sich ändern oder ohne Fund von Hand wählen. Vorgewählt nur mit
-  eindeutigem Bereich und solange noch keine Härte gespeichert ist. Anders als die Rollen wird sie beim Übernehmen sofort
+  eindeutigem Bereich, wenn die Quelle den Wert für genau diesen Ort nennt (`sicher`, sonst Marke „unsicher“, z. B. nur der
+  Vorlieferant), und solange noch keine Härte gespeichert ist. Anders als die Rollen wird sie beim Übernehmen sofort
   gespeichert, und zwar in `standort_angaben` unter `wasserhaerte` (keine neue Tabelle, keine Migration). Von dort kommt das
   Kreuz ins PDF; die Karte „Standortangaben“ zeigt sie unter „Übernommen“.
 - **Zwischenspeicher:** Ergebnisse von vor dem 29.11.2026 kennen keine Härte und werden beim nächsten Aufruf neu gesucht

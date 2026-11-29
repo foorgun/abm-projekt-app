@@ -80,10 +80,10 @@ export function VersorgerVorschlag({
       if (!gefunden.length) return setHinweis("Die Suche hat zu diesem Ort nichts Verlässliches gefunden. Bitte von Hand eintragen.");
       setErgebnis(res);
       setWahl(new Set(gefunden.filter((r) => !belegt[r]?.trim() && res.vorschlaege[r]!.sicherheit !== "niedrig")));
-      // Wasserhärte: vorgewählt nur mit eindeutigem Bereich und solange noch keine gespeichert ist
-      const bereich = res.vorschlaege.wasser?.haerte?.bereich ?? "";
-      setHaerteWahl(bereich);
-      setHaerteAn(!!bereich && !haerteBisher);
+      // Wasserhärte: vorgewählt nur mit eindeutigem Bereich, wenn die Quelle genau diesen Ort nennt und noch keine gespeichert ist
+      const h = res.vorschlaege.wasser?.haerte;
+      setHaerteWahl(h?.bereich ?? "");
+      setHaerteAn(!!h?.bereich && h.sicher === true && !haerteBisher);
     } catch (e) {
       setHinweis(e instanceof Error ? e.message : String(e));
     } finally {
@@ -177,6 +177,7 @@ export function VersorgerVorschlag({
             an={haerteAn}
             wahl={haerteWahl}
             onAn={setHaerteAn}
+            // Wer den Bereich selbst wählt, will ihn auch übernehmen
             onWahl={(b) => {
               setHaerteWahl(b);
               setHaerteAn(!!b);
@@ -267,6 +268,11 @@ function HaerteZeile({
           </a>
         )}
       </span>
+      {haerte && (
+        <Pill tone={haerte.sicher ? "ok" : "warn"} dot={false}>
+          {haerte.sicher ? "Angabe für den Ort" : "unsicher"}
+        </Pill>
+      )}
     </div>
   );
 }

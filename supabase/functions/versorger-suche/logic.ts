@@ -50,6 +50,8 @@ export interface Haerte {
   dhBis: number | null;
   /** Aus den °dH abgeleitet, sonst die Angabe des Versorgers. null: Die Spanne reicht über eine Grenze, bitte wählen. */
   bereich: HaerteBereich | null;
+  /** Nennt die Quelle den Wert für genau diesen Ort bzw. Ortsteil? Sonst (z. B. nur der Vorlieferant) wird er nicht vorgewählt. */
+  sicher: boolean;
   quelle: string | null;
   hinweis: string | null;
 }
@@ -144,7 +146,9 @@ Finde für einen Neubau (Einfamilienhaus) an diesem Bauort:
   Amt, z. B. "Stadt Ulm, Hauptabteilung Bauordnung" oder "Landratsamt Alb-Donau-Kreis, Baurechtsamt".
 - "wasser": wer das Trinkwasser liefert (Gemeinde, Stadtwerke, Zweckverband). Dazu "haerte": die Gesamthärte des Trinkwassers
   an diesem Bauort laut Versorger oder Gemeinde (bei mehreren Versorgungszonen die des Ortsteils), als
-  {"dh_von": Zahl, "dh_bis": Zahl, "bereich": "weich" | "mittel" | "hart" | null, "quelle": URL, "hinweis": Satz oder null}.
+  {"dh_von": Zahl, "dh_bis": Zahl, "bereich": "weich" | "mittel" | "hart" | null, "sicher": true | false, "quelle": URL,
+  "hinweis": Satz oder null}. "sicher" ist nur true, wenn die Seite den Wert für genau diesen Ort bzw. Ortsteil nennt; stammt er
+  vom Vorlieferanten, aus einer anderen Zone oder ist er abgeleitet: false, mit kurzem Grund im hinweis.
   dh_von und dh_bis in °dH (ein einzelner Wert: beide gleich; nur mmol/l angegeben: mal 5,6). Nennt die Seite nur den
   Härtebereich, sind dh_von und dh_bis null. Keine Angabe von einer offiziellen Seite: "haerte": null. Keine Vergleichsportale.
 - "abwasser": wer für Abwasser und Kanalanschluss zuständig ist (meist Tiefbauamt der Stadt bzw. Gemeinde, sonst ein
@@ -201,7 +205,7 @@ export function haerteLesen(v: unknown): Haerte | null {
   if (dhVon === null && !angabe) return null;
   const quelle = clean(o.quelle, 500);
   const hinweis = clean(o.hinweis, 300);
-  const rest = { quelle: quelle && URL_RE.test(quelle) ? quelle : null };
+  const rest = { sicher: o.sicher === true, quelle: quelle && URL_RE.test(quelle) ? quelle : null };
   if (dhVon === null || dhBis === null) {
     const offen = angabe === "hart" ? "Der Versorger nennt nur den Bereich „hart“, keine °dH: Über 21,3 °dH wäre es bei FB-22 „sehr hart“." : null;
     return { dhVon: null, dhBis: null, bereich: angabe, ...rest, hinweis: [hinweis, offen].filter(Boolean).join(" ") || null };

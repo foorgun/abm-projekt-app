@@ -68,7 +68,7 @@ export function demoVersorger(a: Anfrage): Antwort {
   });
   const vorschlaege: Partial<Record<VersorgerRolle, Vorschlag>> = {
     bauamt: v(`Stadt ${ort}, Bauordnungsamt (Demo)`, { sicherheit: "hoch", email: "bauordnung@demo.example" }),
-    wasser: v(`Stadtwerke ${ort} (Demo)`, { haerte: { dhVon: 15.2, dhBis: 15.2, bereich: "hart", quelle: "https://example.org/demo", hinweis: "Demo-Wert, keine echte Suche." } }),
+    wasser: v(`Stadtwerke ${ort} (Demo)`, { haerte: { dhVon: 15.2, dhBis: 15.2, bereich: "hart", sicher: true, quelle: "https://example.org/demo", hinweis: "Demo-Wert, keine echte Suche." } }),
     abwasser: v(`Stadt ${ort}, Tiefbauamt (Demo)`),
     strom: v("Netzgesellschaft Demo GmbH", { anschrift: "Netzweg 5, 70000 Musterstadt", sicherheit: "niedrig" }),
   };
