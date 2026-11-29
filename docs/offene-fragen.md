@@ -130,6 +130,7 @@ Nicht geraten, sondern gesammelt. Antworten bitte direkt hier eintragen.
 - **Radon Bodenluft:** Die App zeigt die Klasse der BfS-Legende (z. B. „20 bis 40 kBq/m³“) neben dem Vorsorgegebiet. Im Schwabenhaus-PDF gibt es nur „ja/nein“. Soll die Klasse irgendwo ins PDF?
 - **Wasserschutz ohne Hausnummer:** Findet die Adresssuche nur die Straße, ist der Wert jetzt trotzdem angehakt, wenn im Umkreis von rund 150 m überall dasselbe gilt. Passt der Umkreis?
 - **Küstenentfernung:** Für BW, BY und HE fest „Radius > 30 km“ (nur FB-22). Kommt je ein Küstenland dazu?
+- **Wasserhärte:** Die KI-Suche liefert die Härte des Versorgers mit Quelle. Bei Orten mit mehreren Versorgungszonen kann sie die falsche Zone treffen: reicht „bitte Quelle prüfen“, oder braucht es die Straße in der Suche (geht bisher bewusst nicht an den KI-Dienst)? Schwabenhaus kennt kein „sehr hart“ und bekommt dann „hart“: richtig so?
 - **Radon Schwabenhaus:** Die Frage im PDF lautet „Maßnahmen erforderlich“. Annahme: „ja“ genau im Radonvorsorgegebiet. Stimmt das so?
 - **Lizenz:** Lärmdienst HLNUG (`laerm_oden`) und die UIS-Nutzungsvereinbarung der LUBW regeln automatische Abfragen nicht ausdrücklich. Der LUBW-Lärmdienst (Straßenverkehr) nennt gar keine Lizenz. Bei HLNUG und LUBW nachfragen?
 - **Lärm BW in großen Städten:** Für Ulm und Stuttgart liefert der LUBW-Dienst keine Werte; die App zeigt dann „Kein kartierter Straßenlärm“ mit Hinweis. Braucht es dort die Lärmkarten der Städte?

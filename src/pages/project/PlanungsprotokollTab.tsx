@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import { useToast } from "../../components/Toast";
 import { StandortAngaben } from "./StandortAngaben";
 import { VersorgerVorschlag } from "./VersorgerVorschlag";
+import { HAERTE_THEMA } from "../../lib/planungsprotokoll/versorger";
 import { VertragNachtraeglich } from "./VertragNachtraeglich";
 import { ClaytonAuftrag } from "./ClaytonAuftrag";
 import { Button, Card, CardBody, CardHead, DataTable, EmptyState, Field, Input, Pill, Select, type Column } from "../../components/ui";
@@ -288,6 +289,7 @@ function AngabenForm({ project, data, contact }: { project: Project; data: Datas
   const { mutate } = useData();
   const toast = useToast();
   const parties = data.parties.filter((p) => p.projectId === project.id);
+  const standortBisher = data.standortAngaben.find((x) => x.projectId === project.id)?.angaben ?? {};
   const start = () => {
     const party = (r: PartyRole): Kontaktfelder => {
       const p = parties.find((x) => x.role === r);
@@ -441,6 +443,12 @@ function AngabenForm({ project, data, contact }: { project: Project; data: Datas
             belegt={{ bauamt: v.rollen.bauamt.name, wasser: v.rollen.wasser.name, abwasser: v.rollen.abwasser.name, strom: v.rollen.strom.name }}
             uebersicht={`/projekte/${project.id}`}
             onUebernehmen={(r, k) => setR(r, k)}
+            haerteBisher={standortBisher[HAERTE_THEMA]?.anzeige}
+            // Die Wasserhärte liegt bei den Standortangaben: sofort speichern, die übrigen Werte dort bleiben stehen
+            onHaerte={async (w) => {
+              const res = await mutate((r) => r.saveStandortAngaben(project.id, { ...standortBisher, [HAERTE_THEMA]: w }));
+              return res.ok ? null : res.error;
+            }}
           />
 
           <div className="pp-rollen" role="group" aria-label="Beteiligte">

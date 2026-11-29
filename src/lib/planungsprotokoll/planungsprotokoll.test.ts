@@ -480,5 +480,27 @@ describe.skipIf(!echt.length)("echte Vorlagen (lokal)", () => {
       expect((await PDFDocument.load(flach.bytes)).getForm().getFields()).toHaveLength(0);
       expect(await seitenText(flach.bytes)).toContain("Müller-Weißgerber");
     }, 30_000);
+
+    it(`${v}: Wasserhärte und Küstenentfernung werden in der echten Vorlage angekreuzt, sonst ändert sich nichts`, async () => {
+      const vorlage = readFileSync(`${VORLAGEN_ORDNER}/${VORLAGEN[v].datei}`);
+      const w = (wert: string) => ({ wert, anzeige: wert, quelle: null, abgerufenAm: null, geaendert: false });
+      for (const haerte of ["weich", "mittel", "hart", "sehr_hart"]) {
+        const { kreuze, offen } = ankreuzWerte(v, { wasserhaerte: w(haerte), kueste: w("ueber30") });
+        expect(offen).toEqual([]);
+        // erzeugeProtokoll prüft selbst, dass außer den genannten Feldern nichts verändert ist
+        const r = await erzeugeProtokoll({ vorlage, schrift: SCHRIFT, werte: {}, variante: "bearbeitbar", ankreuzen: kreuze });
+        const form = (await PDFDocument.load(r.bytes)).getForm();
+        if (v === "schwabenhaus") {
+          expect(kreuze).toHaveLength(1);
+          const an = form.getRadioGroup("Trinkwasserbereich").acroField.getWidgets().map((x) => String(x.getAppearanceState()));
+          expect(an, haerte).toEqual(["weich", "mittel", "hart"].map((b) => (b === (haerte === "sehr_hart" ? "hart" : haerte) ? `/TWB${b}` : "/Off")));
+        } else {
+          expect(kreuze.map((k) => k.feld)).toEqual(["Kontrollkästchen 2.28", `Kontrollkästchen 8.0${["weich", "mittel", "hart", "sehr_hart"].indexOf(haerte) + 1}`]);
+          for (const k of kreuze) expect(form.getCheckBox(k.feld).isChecked(), k.feld).toBe(true);
+        }
+      }
+      const flach = await erzeugeProtokoll({ vorlage, schrift: SCHRIFT, werte: {}, variante: "flach", ankreuzen: ankreuzWerte(v, { wasserhaerte: w("hart"), kueste: w("ueber30") }).kreuze });
+      expect((await PDFDocument.load(flach.bytes)).getForm().getFields()).toHaveLength(0);
+    }, 60_000);
   }
 });

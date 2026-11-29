@@ -17,8 +17,13 @@ Länder: BW, BY, HE. Andere Länder bekommen die Meldung „noch nicht verfügba
 | Hochwasser | kein Feld | kein Feld |
 | Lärm | nur „Schallschutz Auflagen seitens B-Plan“ | Lärmpegelbereiche I bis V nach DIN 4109 |
 | Entfernung zu Nord- und Ostsee | kein Feld | Kontrollkästchen 2.27 (< 30 km), 2.28 (> 30 km) |
+| Wasserhärte | Radio `Trinkwasserbereich` (S. 9): weich, mittel, hart | Kontrollkästchen 8.01 bis 8.04 (S. 8): weich, mittel, hart, sehr hart |
 | Stromversorger | Beteiligte `StromName` usw. | Beteiligte, Textfeld 1.22 usw. |
 | Höhe | `undefined.Text2` „Höhe über NHN“ | Textfeld 2.01 „Höhe über NN“ mit Nullpunkt RFB/FFB |
+
+Die Wasserhärte kommt nicht aus dieser Funktion, sondern aus der Versorgersuche („Behörden und Versorger ermitteln“, siehe
+`docs/entscheidungen.md`). Sie liegt aber in derselben Tabelle `standort_angaben` (Schlüssel `wasserhaerte`) und wird wie die
+übrigen Angaben angekreuzt.
 
 Bewusst nicht ins PDF:
 

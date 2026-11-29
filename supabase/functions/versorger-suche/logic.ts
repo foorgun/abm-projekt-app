@@ -2,8 +2,8 @@
 // Antwort, Zwischenspeicher-Schlüssel und Kosten. Ohne Importe, damit dieselbe Datei in Deno (Funktion) und in der App
 // (Vorschlag, Demo-Modus, vitest) läuft. Die App bindet sie über src/lib/planungsprotokoll/versorger.ts ein.
 //
-// Gesucht wird zum Bauort: Genehmigungsbehörde (Bauamt), Wasserversorger, Abwasser (meist Tiefbauamt der Stadt bzw.
-// Gemeinde) und Stromnetzbetreiber. Absprache ABM 11.11.2026: „per Google bzw. KI ermitteln“, immer nur als Vorschlag.
+// Gesucht wird zum Bauort: Genehmigungsbehörde (Bauamt), Wasserversorger samt Wasserhärte, Abwasser (meist Tiefbauamt der
+// Stadt bzw. Gemeinde) und Stromnetzbetreiber. Absprache ABM 11.11.2026: „per Google bzw. KI ermitteln“, immer nur als Vorschlag.
 // An den KI-Dienst gehen nur PLZ, Ort, Ortsteil und Bundesland des Bauorts: keine Namen, keine Straße, keine Projektdaten.
 
 export const VERSORGER_ROLLEN = ["bauamt", "wasser", "abwasser", "strom"] as const;
@@ -21,8 +21,8 @@ export const DEFAULT_MODEL = "claude-sonnet-5-5";
 export const MAX_ABRUFE_PRO_TAG = 20;
 /** Zuständigkeiten ändern sich selten: Treffer gelten 180 Tage */
 export const CACHE_TAGE = 180;
-/** Websuchen je Anfrage (vier Rollen, je zwei bis drei Suchen; mit 8 fehlten bei kleinen Orten Rollen) */
-export const MAX_SUCHEN = 12;
+/** Websuchen je Anfrage (vier Rollen, je zwei bis drei Suchen; mit 8 fehlten bei kleinen Orten Rollen; dazu die Wasserhärte) */
+export const MAX_SUCHEN = 14;
 export const TIMEOUT_MS = 120_000;
 /** Preise in USD: Tokens je Million, Websuche je Suche (10 USD je 1000) */
 export const PREISE: Record<string, { input: number; output: number }> = {
@@ -34,6 +34,32 @@ export const PREIS_SUCHE_USD = 0.01;
 
 export type Sicherheit = "hoch" | "mittel" | "niedrig";
 
+export const HAERTE_BEREICHE = ["weich", "mittel", "hart", "sehr_hart"] as const;
+export type HaerteBereich = (typeof HAERTE_BEREICHE)[number];
+export const HAERTE_TEXT: Record<HaerteBereich, string> = { weich: "weich", mittel: "mittel", hart: "hart", sehr_hart: "sehr hart" };
+/**
+ * Obergrenzen der Härtebereiche in °dH, wie sie in den Planungsprotokollen stehen: weich bis 8,4, mittel bis 14 (beides wie im
+ * Wasch- und Reinigungsmittelgesetz), hart bis 21,3, darüber „sehr hart“ (nur FB-22; Schwabenhaus kennt nur „hart“).
+ */
+export const HAERTE_GRENZEN_DH = { weich: 8.4, mittel: 14, hart: 21.3 } as const;
+
+/** Gesamthärte des Trinkwassers am Bauort, wie der Versorger sie veröffentlicht. */
+export interface Haerte {
+  /** Gesamthärte in °dH; bei einer Spanne von/bis, sonst beide gleich. null: Der Versorger nennt nur den Bereich. */
+  dhVon: number | null;
+  dhBis: number | null;
+  /** Aus den °dH abgeleitet, sonst die Angabe des Versorgers. null: Die Spanne reicht über eine Grenze, bitte wählen. */
+  bereich: HaerteBereich | null;
+  quelle: string | null;
+  hinweis: string | null;
+}
+
+export function haerteBereich(dh: number): HaerteBereich {
+  if (dh < HAERTE_GRENZEN_DH.weich) return "weich";
+  if (dh <= HAERTE_GRENZEN_DH.mittel) return "mittel";
+  return dh <= HAERTE_GRENZEN_DH.hart ? "hart" : "sehr_hart";
+}
+
 export interface Vorschlag {
   name: string;
   anschrift: string | null;
@@ -44,6 +70,8 @@ export interface Vorschlag {
   sicherheit: Sicherheit;
   /** Kurze Begründung, z. B. „Landratsamt, da Gemeinde ohne eigene Baurechtsbehörde“ */
   hinweis: string | null;
+  /** Nur beim Wasserversorger: Wasserhärte; null, wenn gesucht und nicht gefunden. Fehlt bei Ergebnissen von vor dem 29.11.2026. */
+  haerte?: Haerte | null;
 }
 
 export interface Anfrage {
@@ -114,7 +142,11 @@ Finde für einen Neubau (Einfamilienhaus) an diesem Bauort:
   das die Stadt oder Gemeinde, wenn sie eine eigene Baurechtsbehörde hat (oft Große Kreisstadt oder Verwaltungsgemeinschaft),
   sonst das Baurechtsamt des Landratsamts. In Bayern das Landratsamt bzw. die kreisfreie Stadt oder Große Kreisstadt. Name mit
   Amt, z. B. "Stadt Ulm, Hauptabteilung Bauordnung" oder "Landratsamt Alb-Donau-Kreis, Baurechtsamt".
-- "wasser": wer das Trinkwasser liefert (Gemeinde, Stadtwerke, Zweckverband).
+- "wasser": wer das Trinkwasser liefert (Gemeinde, Stadtwerke, Zweckverband). Dazu "haerte": die Gesamthärte des Trinkwassers
+  an diesem Bauort laut Versorger oder Gemeinde (bei mehreren Versorgungszonen die des Ortsteils), als
+  {"dh_von": Zahl, "dh_bis": Zahl, "bereich": "weich" | "mittel" | "hart" | null, "quelle": URL, "hinweis": Satz oder null}.
+  dh_von und dh_bis in °dH (ein einzelner Wert: beide gleich; nur mmol/l angegeben: mal 5,6). Nennt die Seite nur den
+  Härtebereich, sind dh_von und dh_bis null. Keine Angabe von einer offiziellen Seite: "haerte": null. Keine Vergleichsportale.
 - "abwasser": wer für Abwasser und Kanalanschluss zuständig ist (meist Tiefbauamt der Stadt bzw. Gemeinde, sonst ein
   Abwasserzweckverband), z. B. "Stadt Ulm, Tiefbauamt".
 - "strom": der Stromverteilnetzbetreiber (Netzbetreiber, nicht der Stromlieferant), z. B. "Netze BW GmbH", "SWU Netze GmbH",
@@ -126,7 +158,7 @@ Zuständigkeit für genau diesen Ort nennt; "mittel", wenn abgeleitet, z. B. Gem
 hinweis (ein kurzer Satz zur Begründung oder null). Nicht gefunden: der ganze Eintrag ist null.
 
 Antwortformat (nur dieses JSON):
-{"bauamt": {...} | null, "wasser": {...} | null, "abwasser": {...} | null, "strom": {...} | null}`;
+{"bauamt": {...} | null, "wasser": {..., "haerte": {...} | null} | null, "abwasser": {...} | null, "strom": {...} | null}`;
 }
 
 const URL_RE = /^https?:\/\/[^\s]+$/i;
@@ -153,9 +185,39 @@ function vorschlagLesen(v: unknown): Vorschlag | null {
   };
 }
 
-/** Das JSON aus der Schlussantwort lesen (auch mit Codeblock oder Text drumherum). null: nicht lesbar. */
+/**
+ * Wasserhärte aus der Antwort: °dH nur in plausibler Größe, der Bereich folgt aus den °dH. Liegt die Spanne in zwei Bereichen,
+ * bleibt der Bereich offen. Ohne °dH gilt die Angabe des Versorgers ("hart" kann dann auch „sehr hart“ sein). Nichts Brauchbares: null.
+ */
+export function haerteLesen(v: unknown): Haerte | null {
+  if (!v || typeof v !== "object") return null;
+  const o = v as Record<string, unknown>;
+  const zahl = (x: unknown) => (typeof x === "number" && Number.isFinite(x) && x > 0 && x < 60 ? Math.round(x * 10) / 10 : null);
+  const [a, b] = [zahl(o.dh_von), zahl(o.dh_bis)];
+  const dhVon = a !== null && b !== null ? Math.min(a, b) : (a ?? b);
+  const dhBis = a !== null && b !== null ? Math.max(a, b) : (a ?? b);
+  const genannt = typeof o.bereich === "string" ? (o.bereich.trim().toLowerCase().replace(/\s+/g, "_") as HaerteBereich) : null;
+  const angabe = genannt && HAERTE_BEREICHE.includes(genannt) ? genannt : null;
+  if (dhVon === null && !angabe) return null;
+  const quelle = clean(o.quelle, 500);
+  const hinweis = clean(o.hinweis, 300);
+  const rest = { quelle: quelle && URL_RE.test(quelle) ? quelle : null };
+  if (dhVon === null || dhBis === null) {
+    const offen = angabe === "hart" ? "Der Versorger nennt nur den Bereich „hart“, keine °dH: Über 21,3 °dH wäre es bei FB-22 „sehr hart“." : null;
+    return { dhVon: null, dhBis: null, bereich: angabe, ...rest, hinweis: [hinweis, offen].filter(Boolean).join(" ") || null };
+  }
+  const [von, bis] = [haerteBereich(dhVon), haerteBereich(dhBis)];
+  const spanne = von === bis ? null : `Die Spanne reicht von „${HAERTE_TEXT[von]}“ bis „${HAERTE_TEXT[bis]}“: bitte den Bereich wählen.`;
+  return { dhVon, dhBis, bereich: von === bis ? von : null, ...rest, hinweis: [hinweis, spanne].filter(Boolean).join(" ") || null };
+}
+
 /** Nur ein vollständiges Ergebnis (alle vier Rollen) kommt in den Zwischenspeicher; sonst beim nächsten Mal neu suchen. */
 export const speichern = (v: Partial<Record<VersorgerRolle, Vorschlag>>): boolean => VERSORGER_ROLLEN.every((r) => v[r]);
+
+/** Gilt ein Ergebnis aus dem Zwischenspeicher noch? Ältere Ergebnisse kennen die Wasserhärte nicht: dann neu suchen. */
+export const cacheAktuell = (v: Partial<Record<VersorgerRolle, Vorschlag>> | null | undefined): boolean => !!v && typeof v === "object" && v.wasser?.haerte !== undefined;
+
+/** Das JSON aus der Schlussantwort lesen (auch mit Codeblock oder Text drumherum). null: nicht lesbar. */
 
 export function antwortLesen(text: string): Partial<Record<VersorgerRolle, Vorschlag>> | null {
   const start = text.indexOf("{");
@@ -170,8 +232,9 @@ export function antwortLesen(text: string): Partial<Record<VersorgerRolle, Vorsc
   if (!roh || typeof roh !== "object" || Array.isArray(roh)) return null;
   const out: Partial<Record<VersorgerRolle, Vorschlag>> = {};
   for (const r of VERSORGER_ROLLEN) {
-    const v = vorschlagLesen((roh as Record<string, unknown>)[r]);
-    if (v) out[r] = v;
+    const eintrag = (roh as Record<string, unknown>)[r];
+    const v = vorschlagLesen(eintrag);
+    if (v) out[r] = r === "wasser" ? { ...v, haerte: haerteLesen((eintrag as Record<string, unknown>).haerte) } : v;
   }
   return out;
 }

@@ -863,6 +863,11 @@ describe("Kreuze im PDF", () => {
     expect(ankreuzWerte("bien-zenker", { schneelast: w("2") }).kreuze).toEqual([{ feld: "Kontrollkästchen 2.05" }]);
     expect(ankreuzWerte("living-haus", { kueste: w("ueber30") }).kreuze).toEqual([{ feld: "Kontrollkästchen 2.28" }]);
     expect(ankreuzWerte("bien-zenker", { kueste: w("unter30") }).kreuze).toEqual([{ feld: "Kontrollkästchen 2.27" }]);
+    expect(ankreuzWerte("living-haus", { wasserhaerte: w("sehr_hart") }).kreuze).toEqual([{ feld: "Kontrollkästchen 8.04" }]);
+    expect(ankreuzWerte("bien-zenker", { wasserhaerte: w("weich") }).kreuze).toEqual([{ feld: "Kontrollkästchen 8.01" }]);
+    // Schwabenhaus kennt nur „hart“: sehr hart kreuzt dasselbe an
+    expect(ankreuzWerte("schwabenhaus", { wasserhaerte: w("sehr_hart") }).kreuze).toEqual([{ feld: "Trinkwasserbereich", widget: 2 }]);
+    expect(ankreuzWerte("schwabenhaus", { wasserhaerte: w("mittel") }).kreuze).toEqual([{ feld: "Trinkwasserbereich", widget: 1 }]);
     // Schwabenhaus fragt die Küstenentfernung nicht ab: kein Kreuz, nichts zu vermerken
     expect(ankreuzWerte("schwabenhaus", { kueste: w("ueber30", "Radius über 30 km") })).toEqual({ kreuze: [], offen: [] });
   });
@@ -897,7 +902,10 @@ describe("Kreuze im PDF", () => {
 
 // Das Feld-Inventar (docs/planungsprotokoll) stammt aus den echten Vorlagen: so prüft das auch die CI, wo die PDFs fehlen
 describe("Kreuze passen zum Feld-Inventar der Vorlagen", () => {
-  type Widget = { name: string; widget: number; seite: number; x: number; y: number; breite: number; hoehe: number; beschriftung: string | null };
+  type Widget = { name: string; widget: number; seite: number; x: number; y: number; breite: number; hoehe: number; beschriftung: string | null; exportwert: string | null };
+  // Die Härte-Felder heißen im Inventar alle „Härtebereich“; welche Zeile welcher Bereich ist, steht im Text der Vorlagen
+  // (von oben nach unten: weich, mittel, hart, bei FB-22 dazu sehr hart), bei Schwabenhaus zusätzlich im Exportwert.
+  const HAERTE_REIHE = ["weich", "mittel", "hart", "sehr_hart"];
   const inventar = (v: string): Widget[] => JSON.parse(readFileSync(`docs/planungsprotokoll/${v}.json`, "utf8")).felder;
   const gleicheBeschriftung: Record<string, string> = { gebiet: "Wasserschutzgebiet, Auflagen:", "1": "1", ja: "ja", nein: "nein" };
 
@@ -909,6 +917,11 @@ describe("Kreuze passen zum Feld-Inventar der Vorlagen", () => {
         const widgets = felder.filter((f) => f.name === ziel.feld);
         const w = widgets.find((x) => x.widget === ziel.widget! + 1)!;
         expect(w, `${thema}/${wert}`).toBeDefined();
+        if (thema === "wasserhaerte") {
+          expect(w.exportwert, wert).toBe(`TWB${wert === "sehr_hart" ? "hart" : wert}`);
+          expect(w.seite).toBe(9);
+          continue;
+        }
         const erwartet = thema === "wasserschutz" ? "Wasserschutzgebiet, Auflagen:" : (gleicheBeschriftung[wert] ?? wert);
         expect(w.beschriftung, `${thema}/${wert}`).toBe(erwartet);
         // Später gezeichnete Widgets derselben Gruppe an derselben Stelle würden das Kreuz überdecken
@@ -925,7 +938,14 @@ describe("Kreuze passen zum Feld-Inventar der Vorlagen", () => {
       const beschriftung: Record<string, string> = { unter30: "Radius < 30km", ueber30: "Radius > 30km" };
       for (const [thema, ziele] of Object.entries(ANKREUZ[v])) {
         for (const [wert, ziel] of Object.entries(ziele)) {
-          const w = felder.find((f) => f.name === ziel.feld) as Widget & { gruppe: string };
+          const w = felder.find((f) => f.name === ziel.feld) as Widget & { gruppe: string; abschnitt: string };
+          if (thema === "wasserhaerte") {
+            const reihe = felder.filter((f) => /^Kontrollkästchen 8\.0[1-4]$/.test(f.name)).sort((a, b) => b.y - a.y);
+            expect(reihe.map((f) => f.beschriftung)).toEqual(["Härtebereich", "Härtebereich", "Härtebereich", "Härtebereich"]);
+            expect(reihe[HAERTE_REIHE.indexOf(wert)].name, wert).toBe(ziel.feld);
+            expect(w.abschnitt).toContain("Wasserhärtebereich");
+            continue;
+          }
           expect(w.beschriftung, `${thema}/${wert}`).toBe(beschriftung[wert] ?? wert);
           expect(w.gruppe, `${thema}/${wert}`).toContain(zeile[thema]);
         }
