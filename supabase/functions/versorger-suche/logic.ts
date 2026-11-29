@@ -21,8 +21,9 @@ export const DEFAULT_MODEL = "claude-sonnet-5-5";
 export const MAX_ABRUFE_PRO_TAG = 20;
 /** Zuständigkeiten ändern sich selten: Treffer gelten 180 Tage */
 export const CACHE_TAGE = 180;
-/** Websuchen je Anfrage (vier Rollen, je zwei bis drei Suchen; mit 8 fehlten bei kleinen Orten Rollen; dazu die Wasserhärte) */
-export const MAX_SUCHEN = 14;
+/** Websuchen je Anfrage (vier Rollen, je zwei bis drei Suchen; mit 8 fehlten bei kleinen Orten Rollen; mit der Wasserhärte
+ *  schöpften zwei von drei Testorten 14 aus, deshalb 20). Jede Suche kostet rund einen Cent zuzüglich der gelesenen Tokens. */
+export const MAX_SUCHEN = 20;
 export const TIMEOUT_MS = 120_000;
 /** Preise in USD: Tokens je Million, Websuche je Suche (10 USD je 1000) */
 export const PREISE: Record<string, { input: number; output: number }> = {
