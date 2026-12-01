@@ -8,6 +8,11 @@ export interface AuthUser {
   email: string;
   /** Anzeigename aus der Tabelle user_roles; null, solange dem Konto keine Rolle zugewiesen ist. */
   profile: { name: string; role: AppRole } | null;
+  /**
+   * Das Passwort stammt noch vom Admin (Startpasswort aus konten-anlegen). Die App verlangt dann,
+   * vor allem anderen ein eigenes Passwort zu setzen. Wird beim Passwortwechsel gelöscht.
+   */
+  mustChangePassword: boolean;
 }
 
 export interface AuthApi {

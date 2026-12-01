@@ -8,7 +8,9 @@ const auth = {
   updateUser: vi.fn(),
   signOut: vi.fn(),
 };
-vi.mock("./client", () => ({ getSupabase: () => ({ auth }) }));
+const maybeSingle = vi.fn();
+const from = vi.fn();
+vi.mock("./client", () => ({ getSupabase: () => ({ auth, from }) }));
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -16,13 +18,30 @@ beforeEach(() => {
   auth.signInWithPassword.mockResolvedValue({ error: null });
   auth.updateUser.mockResolvedValue({ error: null });
   auth.signOut.mockResolvedValue({ error: null });
+  maybeSingle.mockResolvedValue({ data: { role: "mitarbeiter", full_name: "Carina" }, error: null });
+  from.mockReturnValue({ select: () => ({ eq: () => ({ maybeSingle }) }) });
+});
+
+describe("signIn", () => {
+  it("liefert mustChangePassword, wenn das Startpasswort vom Admin noch gilt", async () => {
+    auth.signInWithPassword.mockResolvedValue({ data: { user: { id: "1", email: "a@example.com", user_metadata: { must_change_password: true } } }, error: null });
+    const user = await createSupabaseAuth().signIn("a@example.com", "start");
+    expect(user.mustChangePassword).toBe(true);
+    expect(user.profile).toEqual({ name: "Carina", role: "mitarbeiter" });
+  });
+
+  it("liefert mustChangePassword nicht ohne das Kennzeichen", async () => {
+    auth.signInWithPassword.mockResolvedValue({ data: { user: { id: "1", email: "a@example.com", user_metadata: {} } }, error: null });
+    const user = await createSupabaseAuth().signIn("a@example.com", "pw");
+    expect(user.mustChangePassword).toBe(false);
+  });
 });
 
 describe("changePassword", () => {
-  it("prüft zuerst das aktuelle Passwort, setzt dann das neue und beendet andere Sitzungen", async () => {
+  it("prüft zuerst das aktuelle Passwort, setzt dann das neue (ohne Startpasswort-Kennzeichen) und beendet andere Sitzungen", async () => {
     await createSupabaseAuth().changePassword("alt", "neu-neu-neu-neu");
     expect(auth.signInWithPassword).toHaveBeenCalledWith({ email: "a@example.com", password: "alt" });
-    expect(auth.updateUser).toHaveBeenCalledWith({ password: "neu-neu-neu-neu" });
+    expect(auth.updateUser).toHaveBeenCalledWith({ password: "neu-neu-neu-neu", data: { must_change_password: false } });
     expect(auth.signOut).toHaveBeenCalledWith({ scope: "others" });
     expect(auth.signInWithPassword.mock.invocationCallOrder[0]).toBeLessThan(auth.updateUser.mock.invocationCallOrder[0]);
   });

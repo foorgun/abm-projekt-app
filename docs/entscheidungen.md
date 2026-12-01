@@ -900,3 +900,18 @@ nur Vorschläge, die einzeln übernommen und gespeichert werden mussten; ohne da
   laufen weiter.
 - **Bundesland im Protokoll:** ohne eigene Angabe beim Bauort das Bundesland des Projekts (Kürzel → Name).
 - Die einzelnen Vorschlags-Knöpfe bleiben zum Nachprüfen und für Änderungen.
+
+## Erste Anmeldung: eigenes Passwort erzwingen (01.12.2026)
+
+Wunsch: Mitarbeiter sollen sich ihr Passwort selbst aussuchen, statt dauerhaft mit dem Startpasswort des Admins zu
+arbeiten. Der Weg über „E-Mail eingeben, Link per Mail, Passwort setzen“ scheitert derzeit am Mailversand
+(Free-Tarif, kein eigener SMTP-Absender; siehe Entscheidung zu Schritt 8). Deshalb:
+
+- **Startpasswort + Pflichtwechsel:** `scripts/konten-anlegen.ts` setzt bei neuen Konten das Benutzer-Metadatum
+  `must_change_password`. Die App zeigt solchen Konten nach der Anmeldung die Seite „Eigenes Passwort festlegen“
+  (`SetPassword` in `src/pages/Login.tsx`, Sitzungsstatus `passwort-setzen`) und nichts anderes – auch vor „ohne Rolle“,
+  denn das Setzen braucht keine Rolle. Der Wechsel verlangt das Startpasswort (wie „Passwort ändern“) und löscht das
+  Kennzeichen (`src/lib/supabase/auth.ts`); andere Sitzungen des Kontos werden beendet.
+- **Kein Sicherheitsmerkmal:** Das Kennzeichen steuert nur die Oberfläche; der Zugriffsschutz bleibt in der Datenbank (RLS).
+- **Später erweiterbar:** Kommt ein eigener SMTP-Absender (M365-Postfach oder z. B. Resend), kann „Passwort vergessen“
+  per Mail ergänzt werden; die Weiterleitungsadresse ist in Supabase schon vorbereitet (docs/hosting-echtbetrieb.md).

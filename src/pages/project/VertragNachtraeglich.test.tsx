@@ -207,8 +207,8 @@ describe("VertragNachtraeglich", () => {
     const d = await repo.load(ADMIN);
     const project = d.projects.find((p) => p.id === projectId)!;
     const frei: AuthApi = {
-      current: async () => ({ id: "f1", email: "f@example.com", profile: { name: "F", role: "freiberufler" } }),
-      signIn: async () => ({ id: "f1", email: "f@example.com", profile: null }),
+      current: async () => ({ id: "f1", email: "f@example.com", profile: { name: "F", role: "freiberufler" }, mustChangePassword: false }),
+      signIn: async () => ({ id: "f1", email: "f@example.com", profile: null, mustChangePassword: false }),
       signOut: async () => undefined,
       changePassword: async () => undefined,
       onChange: () => () => undefined,

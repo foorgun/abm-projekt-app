@@ -12,8 +12,8 @@ import { ToastProvider } from "./Toast";
 let root: Root | null = null;
 let host: HTMLElement | null = null;
 const auth = (role: "admin" | "freiberufler"): AuthApi => ({
-  current: async () => ({ id: "1", email: "f@example.com", profile: { name: "F", role } }),
-  signIn: async () => ({ id: "1", email: "f@example.com", profile: null }),
+  current: async () => ({ id: "1", email: "f@example.com", profile: { name: "F", role }, mustChangePassword: false }),
+  signIn: async () => ({ id: "1", email: "f@example.com", profile: null, mustChangePassword: false }),
   signOut: async () => undefined,
   changePassword: async () => undefined,
   onChange: () => () => undefined,
