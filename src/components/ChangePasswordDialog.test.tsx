@@ -13,8 +13,8 @@ let host: HTMLElement;
 const changePassword = vi.fn<AuthApi["changePassword"]>();
 const onChanged = vi.fn();
 const auth: AuthApi = {
-  current: async () => ({ id: "1", email: "a@example.com", profile: { name: "A", role: "admin" } }),
-  signIn: async () => ({ id: "1", email: "a@example.com", profile: null }),
+  current: async () => ({ id: "1", email: "a@example.com", profile: { name: "A", role: "admin" }, mustChangePassword: false }),
+  signIn: async () => ({ id: "1", email: "a@example.com", profile: null, mustChangePassword: false }),
   signOut: async () => undefined,
   changePassword,
   onChange: () => () => undefined,

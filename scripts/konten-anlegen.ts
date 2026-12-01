@@ -2,6 +2,8 @@
 //   * Gibt es ein Konto schon, bleibt sein Passwort unberührt; nur Rolle und Name werden gesetzt.
 //   * Neue Konten bekommen ein zufälliges Passwort. Es wird NICHT angezeigt, sondern nur in die Kontenliste
 //     geschrieben (lokal, nicht eingecheckt), damit check:roles sich anmelden kann.
+//   * Neue Konten bekommen das Kennzeichen must_change_password: Die App verlangt dann bei der ersten Anmeldung
+//     ein eigenes Passwort (src/lib/supabase/auth.ts löscht das Kennzeichen beim Wechsel).
 //   * Admins und Mitarbeiter bekommen den Urlaubsanspruch für das laufende Jahr (30 Tage), falls noch keiner eingetragen ist.
 //   * development: Dem Freiberufler werden genau drei Projekte zugewiesen (Demo-Projekte; vorher npm run seed:demo).
 //     production: Zuweisungen bleiben unberührt, dort gibt es keine Demo-Projekte.
@@ -30,7 +32,7 @@ for (const k of konten) {
   let konto = "vorhanden, Passwort unverändert";
   if (!id) {
     const passwort = randomBytes(18).toString("base64url");
-    const { data, error } = await sb.auth.admin.createUser({ email, password: passwort, email_confirm: true });
+    const { data, error } = await sb.auth.admin.createUser({ email, password: passwort, email_confirm: true, user_metadata: { must_change_password: true } });
     if (error || !data.user) die(`Konto ${email} konnte nicht angelegt werden: ${error?.message}`);
     id = data.user.id;
     k.passwort = passwort;

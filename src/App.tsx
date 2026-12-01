@@ -14,7 +14,7 @@ import { Mailboxes } from "./pages/agent/Mailboxes";
 import { ReviewList } from "./pages/agent/ReviewList";
 import { Help } from "./pages/Help";
 import { Invoices } from "./pages/Invoices";
-import { Login, NoRole, SessionError, SessionLoading } from "./pages/Login";
+import { Login, NoRole, SessionError, SessionLoading, SetPassword } from "./pages/Login";
 import { Pipeline } from "./pages/Pipeline";
 import { Placeholder } from "./pages/Placeholder";
 import { Projects } from "./pages/Projects";
@@ -119,6 +119,7 @@ function SessionGate({ children }: { children: React.ReactNode }) {
   const { status } = useSession();
   if (status === "laden") return <SessionLoading />;
   if (status === "abgemeldet") return <Login />;
+  if (status === "passwort-setzen") return <SetPassword />;
   if (status === "ohne-rolle") return <NoRole />;
   if (status === "fehler") return <SessionError />;
   return <>{children}</>;

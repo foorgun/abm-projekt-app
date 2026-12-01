@@ -17,8 +17,8 @@ export const ROLE_LABEL: Record<AppRole, string> = {
   freiberufler: "Freiberufler",
 };
 
-/** Zustand der Anmeldung im Echtbetrieb. Im Demo-Modus immer "bereit". */
-export type SessionStatus = "laden" | "abgemeldet" | "ohne-rolle" | "bereit" | "fehler";
+/** Zustand der Anmeldung im Echtbetrieb. Im Demo-Modus immer "bereit". "passwort-setzen": das Startpasswort vom Admin gilt noch. */
+export type SessionStatus = "laden" | "abgemeldet" | "passwort-setzen" | "ohne-rolle" | "bereit" | "fehler";
 
 interface SessionValue {
   user: SessionUser;
@@ -66,7 +66,8 @@ export function SessionProvider({ auth, children }: { auth: AuthApi | null; chil
         const next = toSessionUser(u);
         return old.id === next.id && old.role === next.role && old.name === next.name ? old : next;
       });
-      setStatus(u.profile ? "bereit" : "ohne-rolle");
+      // Erst das eigene Passwort, dann alles Weitere (auch vor "ohne-rolle": das Setzen braucht keine Rolle)
+      setStatus(u.mustChangePassword ? "passwort-setzen" : u.profile ? "bereit" : "ohne-rolle");
     }
   }, []);
 
@@ -119,6 +120,8 @@ export function SessionProvider({ auth, children }: { auth: AuthApi | null; chil
         if (!auth) return { ok: true };
         try {
           await auth.changePassword(current, next);
+          // Status neu lesen: nach dem Pflichtwechsel ("passwort-setzen") öffnet sich damit die App
+          await refresh();
           return { ok: true };
         } catch (e) {
           return { ok: false, error: authErrorMessage(e) };
