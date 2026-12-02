@@ -14,6 +14,7 @@ import { todayIso } from "./format";
 import type { DetailAntwort, Fehler as SchornsteinfegerFehler, SuchAntwort } from "./planungsprotokoll/schornsteinfeger";
 import type { VersorgerAntwort, VersorgerFehler } from "./planungsprotokoll/versorger";
 import type { StandortAntwort, StandortFehler } from "./planungsprotokoll/standort";
+import type { LaermKarteAntwort } from "./planungsprotokoll/laermNachweis";
 import { EINVERSTAENDNIS_ORDNER } from "./einverstaendnis/daten";
 import { BAUGRUND_ORDNER } from "./baugrundauftrag/daten";
 import { BAUGRUND_VORLAGEN } from "./baugrundauftrag/vorlagen";
@@ -1181,6 +1182,23 @@ export function createSupabaseRepo(): Repo {
       }
       const d = data as VersorgerAntwort | null;
       return d && typeof d === "object" && d.ok === true && d.vorschlaege && typeof d.vorschlaege === "object" ? d : nichtErreichbar;
+    },
+
+    async laermKarte(punkt) {
+      requireStaff();
+      const nichtErreichbar: StandortFehler = { ok: false, code: "error", message: "Das Kartenbild der Lärmkartierung ließ sich nicht abrufen. Bitte später erneut versuchen." };
+      const { data, error } = await sb.functions.invoke("standort-analyse", { body: { karte: punkt } }).catch(() => ({ data: null, error: {} }));
+      if (error) {
+        const res = await (error as { context?: Response }).context?.json?.().catch(() => null);
+        // Eine ältere Fassung der Funktion kennt den Kartenaufruf nicht und meldet eine ungültige Projekt-ID
+        if (res && typeof res === "object" && typeof res.message === "string" && res.message.includes("Projekt-ID")) {
+          return { ok: false, code: "error", message: "Die Funktion standort-analyse kennt das Kartenbild noch nicht. Bitte die Funktion neu einrichten (functions:deploy)." };
+        }
+        return res && typeof res === "object" && res.ok === false && typeof res.message === "string" ? (res as StandortFehler) : nichtErreichbar;
+      }
+      // Ältere Fassungen der Funktion kennen den Kartenaufruf nicht und antworten mit einem Fehler zur Projekt-ID
+      const k = data as LaermKarteAntwort | null;
+      return k && typeof k === "object" && k.ok === true && typeof k.grundkarte === "string" && Array.isArray(k.ebenen) ? { ...k, legende: Array.isArray(k.legende) ? k.legende : [] } : nichtErreichbar;
     },
 
     async standortAnalyse(projectId) {

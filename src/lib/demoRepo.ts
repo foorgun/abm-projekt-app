@@ -1103,6 +1103,14 @@ export function createDemoRepo(today: string = todayIso(), opts: { delayMs?: num
       return done(demoVersorger(anfrage));
     },
 
+    async laermKarte() {
+      requireStaff();
+      // Demo: einfarbige Platzhalter statt echter Karten (1 × 1 Pixel, grau bzw. durchsichtig), kein Dienst wird abgefragt
+      const grau = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mO8cOHCfwAHiAMD5nP1mQAAAABJRU5ErkJggg==";
+      const leer = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+      return done({ ok: true as const, grundkarte: grau, ebenen: [leer], legende: [], ebenenText: "Demo-Modus: Platzhalter statt Lärmkarte", quelle: "Demo-Modus: erfundener Beispielwert", grundkarteQuelle: "Demo-Modus: keine Grundkarte", abgerufenAm: new Date().toISOString() });
+    },
+
     async standortAnalyse(projectId) {
       requireStaff();
       const p = project(projectId);
