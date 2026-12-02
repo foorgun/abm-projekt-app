@@ -132,6 +132,36 @@ describe("PlanungsprotokollTab: Angaben für Seite 1", () => {
     expect(suchen).toBe(1);
   });
 
+  it("Angaben zum Bauvorhaben: Haustyp schlägt die Gebäudeklasse vor, gespeichert bei den Standortangaben; „Alle übernehmen“ behält sie und leitet den Lärmpegelbereich ab", async () => {
+    await anzeigen();
+    const feld = (t: string) => host.ownerDocument.getElementById(`bv-${projectId}-${t}`) as HTMLSelectElement;
+    const waehlen = async (t: string, wert: string) =>
+      act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")!.set!.call(feld(t), wert);
+        feld(t).dispatchEvent(new Event("change", { bubbles: true }));
+      });
+    expect(knopf(/Bauvorhaben speichern/).disabled).toBe(true);
+    await waehlen("haustyp", "zfh");
+    expect(feld("gebaeudeklasse").value).toBe("1");
+    await waehlen("bplan", "ja");
+    await act(async () => knopf(/Bauvorhaben speichern/).click());
+    await warten();
+    const angaben = async () => (await repo.load(ADMIN)).standortAngaben.find((x) => x.projectId === projectId)?.angaben ?? {};
+    expect(Object.fromEntries(Object.entries(await angaben()).map(([t, w]) => [t, w.wert]))).toEqual({ haustyp: "zfh", gebaeudeklasse: "1", bplan: "ja" });
+    expect((await angaben()).haustyp).toMatchObject({ anzeige: "Zweifamilienhaus", geaendert: true });
+    // Standortangaben übernehmen: Von Hand Gewähltes bleibt, der Demo-Lärm (LDEN 58 dB) ergibt Lärmpegelbereich II
+    await act(async () => knopf(/Alle übernehmen/).click());
+    await warten();
+    const danach = await angaben();
+    expect([danach.haustyp?.wert, danach.gebaeudeklasse?.wert, danach.bplan?.wert]).toEqual(["zfh", "1", "ja"]);
+    expect(danach.laermpegel).toMatchObject({ wert: "2", geaendert: false });
+    expect(feld("laermpegel").value).toBe("2");
+    // „Übernommene Werte entfernen“ lässt die von Hand gewählten Angaben stehen
+    await act(async () => knopf(/Übernommene Werte entfernen/).click());
+    await warten();
+    expect(Object.keys(await angaben()).sort()).toEqual(["bplan", "gebaeudeklasse", "haustyp"]);
+  });
+
   it("Übersicht: beim Baugrundgutachter der Standard aus den Bürodaten, beim Vermesser der Eintrag im Projekt", async () => {
     await repo.updateProject(projectId, { parties: { vermesser: { name: "Vermessung Muster" } } });
     await anzeigen();

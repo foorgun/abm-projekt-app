@@ -6,6 +6,7 @@ import { Button, Card, CardBody, CardHead, Input, Pill, Select } from "../../com
 import { formatDate } from "../../lib/format";
 import { AUSWAHL, gemeindeAusVerwaltung, THEMA_LABEL, THEMEN, uebernahme, zeilenAus, type Ergebnis, type StandortAntwort, type StandortFehler, type Thema, type Zeile } from "../../lib/planungsprotokoll/standort";
 import { HAERTE_LABEL, HAERTE_THEMA } from "../../lib/planungsprotokoll/versorger";
+import { ANGABE_LABEL, ANGABE_THEMEN } from "../../lib/planungsprotokoll/standort";
 import { ankreuzWerte } from "../../lib/planungsprotokoll/zuordnung";
 import { useData } from "../../lib/store";
 import type { Dataset, Project, ProtokollVorlage } from "../../lib/types";
@@ -78,7 +79,7 @@ export function StandortAngaben({ project, data, vorlage }: { project: Project; 
   const gemeindeMit = !!verwaltung && mitGemeinde;
   const anzahl = anzahlWerte + (gemeindeMit ? 1 : 0);
   const angaben = gespeichert?.angaben ?? {};
-  const uebernommen: { t: string; label: string }[] = [...THEMEN.map((t) => ({ t, label: THEMA_LABEL[t] })), { t: HAERTE_THEMA, label: HAERTE_LABEL }].filter((x) => angaben[x.t]);
+  const uebernommen: { t: string; label: string }[] = [...THEMEN.map((t) => ({ t, label: THEMA_LABEL[t] })), { t: HAERTE_THEMA, label: HAERTE_LABEL }, { t: "laermpegel", label: ANGABE_LABEL.laermpegel }].filter((x) => angaben[x.t]);
   const { kreuze, offen } = vorlage ? ankreuzWerte(vorlage, angaben) : { kreuze: [], offen: [] };
 
   return (
@@ -173,12 +174,12 @@ export function StandortAngaben({ project, data, vorlage }: { project: Project; 
               </ul>
               {vorlage && (
                 <p className="field-hint">
-                  Im nächsten PDF werden {kreuze.length} {kreuze.length === 1 ? "Feld" : "Felder"} angekreuzt. Lärm, Hochwasser und Höhe haben in den Vorlagen kein passendes Feld und bleiben hier als Information.
+                  Im nächsten PDF werden {kreuze.length} {kreuze.length === 1 ? "Feld" : "Felder"} angekreuzt. Hochwasser und Höhe haben in den Vorlagen kein passendes Feld und bleiben hier als Information; aus der Lärmkartierung wird der Lärmpegelbereich abgeleitet (unten bei „Angaben zum Bauvorhaben“ änderbar).
                   {offen.length > 0 && ` Von Hand im PDF zu vermerken: ${offen.join(", ")}.`}
                 </p>
               )}
               <div className="pp-actions">
-                <Button size="sm" variant="ghost" disabled={!!busy} onClick={() => void speichern({}, "Übernommene Standortangaben entfernt")}>
+                <Button size="sm" variant="ghost" disabled={!!busy} onClick={() => void speichern(Object.fromEntries(Object.entries(angaben).filter(([t]) => t !== "laermpegel" && (ANGABE_THEMEN as readonly string[]).includes(t))), "Übernommene Standortangaben entfernt")}>
                   Übernommene Werte entfernen
                 </Button>
               </div>

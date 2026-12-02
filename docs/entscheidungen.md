@@ -948,3 +948,23 @@ Anlass: In zwei erzeugten Protokollen stand beim Vermessungsbüro der Baugrundgu
   sie bei den Standortangaben. Unsichere Werte und schon übernommene bleiben, wie sie sind. Eine Suche nur wegen der Härte
   gibt es nicht (Kosten); dafür bleibt der Kasten „Behörden und Versorger ermitteln“.
 - **Nicht Teil davon:** Die Seiten ab Abschnitt 1 (Maße, Auflagen, Ja/Nein-Entscheidungen) füllt die App weiterhin nicht.
+
+## Lärmpegelbereich, B-Plan, Haustyp und Gebäudeklasse im Protokoll (02.12.2026)
+
+Aus der Besprechung vom 28.11.2026. Regeln in `src/lib/planungsprotokoll/standort.ts`, Kreuze in `zuordnung.ts`.
+
+- **Speicherort:** wie die Wasserhärte bei den Standortangaben (`standort_angaben.angaben`, Schlüssel `laermpegel`, `bplan`,
+  `haustyp`, `gebaeudeklasse`). Keine Migration. Eingabe in der Karte „Angaben zum Bauvorhaben“; leer heißt: nichts ankreuzen.
+- **Lärmpegelbereich aus der Lärmkartierung:** Der höchste LDEN am Standort wird den Bereichen I bis V des Formulars
+  zugeordnet (bis 55, 60, 65, 70, 75 dB, `LAERMPEGEL_GRENZEN_DB`). Ohne kartierten Pegel und über 75 dB bleibt er leer.
+  **Annahme aus der Besprechung, fachlich eine Näherung:** Der LDEN der Umgebungslärmkartierung ist nicht der maßgebliche
+  Außenlärmpegel nach DIN 4109. Deshalb bleibt der Wert änderbar und die Herkunft steht daneben.
+- **Kreuze FB-22 (Living Haus, Bien-Zenker):** Seite 2 „B-Plan vorhanden?“, Seite 3 „Schallschutzanforderungen infolge“ →
+  „Anforderungen infolge Straßen-, Bahn-, Flughafen- oder Industrielärm“ → Bereich, Seite 5 Haustyp und Gebäudeklasse.
+  Die Zeile „Auflage aus B-Plan“ bleibt Handarbeit.
+- **Kreuze Schwabenhaus:** Seite 5 „Hausart“ und „Gebäudeklasse“. Kein Ziel für den Lärmpegelbereich (die Vorlage fragt nur
+  „Schallschutz Auflagen seitens B-Plan“) und für „B-Plan“ (Kreis ohne Beschriftung im Inventar, siehe offene Fragen).
+- **Gebäudeklasse:** Vorschlag aus dem Haustyp (Ein- und Zweifamilienhaus 1, mehr als zwei Wohneinheiten 3), änderbar.
+  Annahme; Doppelhaushälften (Klasse 2) und die Gebäudehöhe kennt die App nicht.
+- **Noch nicht gebaut:** Screenshot der Lärmkartierung als Nachweis, Auflagen und Gebäudevorgaben aus dem Bebauungsplan,
+  Haustyp aus dem Plankopf, Bestandsgebäude, Angaben aus Werkvertrag und Leistungszusammenstellung, Flächenkennzahlen.

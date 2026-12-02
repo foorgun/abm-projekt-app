@@ -162,3 +162,9 @@ Nicht geraten, sondern gesammelt. Antworten bitte direkt hier eintragen.
 - **Bauherrschaft (falls abweichend):** bleibt immer leer, weil Auftraggeber = Bauherr. Gibt es Fälle mit abweichendem Auftraggeber?
 - **Neue Revision von Clayton** (anderes Formular, andere Preise): `npm run vorlagen:hochladen -- --ersetzen` lehnt Vorlagen
   mit fehlenden Feldern ab; bei geänderten Feldnamen `docs/baugrundauftrag/clayton.json` neu erzeugen und Zuordnung anpassen.
+- Lärmpegelbereich: Die App leitet ihn aus dem LDEN der Lärmkartierung ab (Besprechung 28.11.2026). Ist das für die
+  Hausbaufirmen als Nachweis ausreichend, oder verlangen sie den maßgeblichen Außenlärmpegel nach DIN 4109?
+- Schwabenhaus Seite 3, Kreis „B-Plan“ (ohne Beschriftung im Inventar): Bedeutet ein Kreuz „B-Plan vorhanden“?
+- Gebäudeklasse aus dem Haustyp: Passt der Vorschlag (EFH/ZFH Klasse 1, mehr als zwei Wohneinheiten Klasse 3)?
+- Erdbebenzone: Die App nutzt für Baden-Württemberg die Zonen nach DIN 4149 (GFZ). Erwarten die Hausbaufirmen die Zonen nach
+  DIN EN 1998-1?

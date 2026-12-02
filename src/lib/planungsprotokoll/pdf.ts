@@ -68,7 +68,7 @@ export function feldZustand(doc: PDFDocument): FeldZustand {
  * Vergleich vorher/nachher. Erlaubt sind Änderungen nur an `gesetzt`; dort muss der Wert genau stimmen.
  * Liefert die Abweichungen als lesbare Liste (leer = alles in Ordnung).
  */
-export function abweichungen(vorher: FeldZustand, nachher: FeldZustand, gesetzt: Record<string, string>, angekreuzt: Record<string, number | null> = {}): string[] {
+export function abweichungen(vorher: FeldZustand, nachher: FeldZustand, gesetzt: Record<string, string>, angekreuzt: Record<string, number | number[] | null> = {}): string[] {
   const out: string[] = [];
   const an = (ap: string) => !ap.startsWith("/Off") && !ap.startsWith("|");
   for (const name of Object.keys(vorher)) {
@@ -76,8 +76,10 @@ export function abweichungen(vorher: FeldZustand, nachher: FeldZustand, gesetzt:
     else if (name in angekreuzt) {
       const widget = angekreuzt[name];
       const zustand = nachher[name];
-      // Kontrollkästchen: angekreuzt. Radio-Gruppe: genau das gewählte Widget ist an
-      const stimmt = widget === null ? zustand.wert === true : zustand.ap.every((ap, i) => an(ap) === (i === widget));
+      // Kontrollkästchen: angekreuzt. Radio-Gruppe: genau das gewählte Widget ist an (mehrere, wenn derselbe Zustand in der
+      // Vorlage doppelt vorkommt, z. B. „EFH“ auf Seite 5 und in der Checkliste)
+      const gewaehlt = widget === null ? [] : Array.isArray(widget) ? widget : [widget];
+      const stimmt = widget === null ? zustand.wert === true : zustand.ap.every((ap, i) => an(ap) === gewaehlt.includes(i));
       if (!stimmt) out.push(`Ankreuzfeld „${name}“ hat nicht den gewählten Zustand`);
     } else if (name in gesetzt) {
       if (nachher[name].wert !== gesetzt[name]) out.push(`Feld „${name}“ hat nicht den eingetragenen Wert`);
@@ -247,7 +249,7 @@ export async function erzeugeProtokoll(opts: { vorlage: Bytes; schrift: Bytes; w
     gesetzt[name] = text;
   }
 
-  const angekreuzt: Record<string, number | null> = {};
+  const angekreuzt: Record<string, number | number[] | null> = {};
   for (const { feld: name, widget } of opts.ankreuzen ?? []) {
     const feld = form.getFieldMaybe(name);
     if (!feld) throw new ProtokollFehler(`Die Vorlage passt nicht zur Zuordnung: Feld „${name}“ fehlt.`);
@@ -257,11 +259,14 @@ export async function erzeugeProtokoll(opts: { vorlage: Bytes; schrift: Bytes; w
       angekreuzt[name] = null;
     } else {
       if (!(feld instanceof PDFRadioGroup)) throw new ProtokollFehler(`Die Vorlage passt nicht zur Zuordnung: „${name}“ ist keine Radio-Gruppe.`);
-      const an = feld.acroField.getWidgets()[widget]?.getOnValue();
+      const widgets = feld.acroField.getWidgets();
+      const an = widgets[widget]?.getOnValue();
       if (!an) throw new ProtokollFehler(`Die Vorlage passt nicht zur Zuordnung: „${name}“ hat keine Auswahl ${widget + 1}.`);
       // Über den Zustandsnamen, nicht den Optionstext: in den Vorlagen kommen Optionstexte doppelt vor
       feld.acroField.setValue(an);
-      angekreuzt[name] = widget;
+      // Alle Widgets mit diesem Zustandsnamen gehen mit an
+      const gleiche = widgets.flatMap((w, i) => (String(w.getOnValue()) === String(an) ? [i] : []));
+      angekreuzt[name] = gleiche.length > 1 ? gleiche : widget;
     }
   }
 

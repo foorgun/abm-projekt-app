@@ -134,7 +134,8 @@ export function feldwerte(vorlage: ProtokollVorlage, daten: ProtokollDaten): Rec
 // gezeichnete Lage: Ein Kreuz in einer unteren Lage wäre vom leeren Kästchen darüber verdeckt. Reihenfolge je Lage von links nach
 // rechts. Living Haus/Bien-Zenker (Seite 2): einzelne Kontrollkästchen.
 // Die Wasserhärte (Schwabenhaus Seite 9, FB-22 Seite 8) liegt ebenfalls in standort_angaben, kommt aber aus der Versorgersuche.
-// Bewusst ohne Ziel: Lärm (die Felder dort sind Lärmpegelbereiche nach DIN 4109, nicht die Lärmkartierung), Hochwasser (kein Feld
+// Lärm: Der Text der Lärmkartierung hat kein Ziel; angekreuzt wird der daraus abgeleitete Lärmpegelbereich (`laermpegel`, standort.ts).
+// Bewusst ohne Ziel: Hochwasser (kein Feld
 // in den Vorlagen), Geländehöhe („Höhe über NN“ meint RFB/FFB des Gebäudes), Radon bei FB-22 (kein Feld) und das
 // Rich-Text-Feld der Wasserschutz-Auflagen.
 // ---------------------------------------------------------------------------
@@ -146,8 +147,9 @@ export interface Ankreuz {
 }
 
 const kk = (n: string): Ankreuz => ({ feld: `Kontrollkästchen 2.${n}` });
+const k = (n: string): Ankreuz => ({ feld: `Kontrollkästchen ${n}` });
 const sh = (feld: string, widget: number): Ankreuz => ({ feld, widget });
-const FB22_ANKREUZ: Record<string, Record<string, Ankreuz>> = {
+const FB22_ANKREUZ: Record<string, Record<string, Ankreuz | Ankreuz[]>> = {
   schneelast: { "1": kk("03"), "1a": kk("04"), "2": kk("05"), "2a": kk("06"), "3": kk("07") },
   erdbeben: { keine: kk("11"), "0": kk("12"), "1": kk("13"), "2": kk("14"), "3": kk("15") },
   wasserschutz: { keine: kk("16"), "1": kk("17"), "2": kk("18"), "3": kk("19") },
@@ -155,8 +157,16 @@ const FB22_ANKREUZ: Record<string, Record<string, Ankreuz>> = {
   kueste: { unter30: kk("27"), ueber30: kk("28") },
   // Seite 8, „Wasserhärtebereich“: weich, mittel, hart, sehr hart (Wert aus der Versorgersuche, nicht aus der Standortanalyse)
   wasserhaerte: { weich: { feld: "Kontrollkästchen 8.01" }, mittel: { feld: "Kontrollkästchen 8.02" }, hart: { feld: "Kontrollkästchen 8.03" }, sehr_hart: { feld: "Kontrollkästchen 8.04" } },
+  // Seite 2, „B-Plan vorhanden?“
+  bplan: { ja: kk("29"), nein: kk("30") },
+  // Seite 3: „Schallschutzanforderungen infolge“ → „Anforderungen infolge Straßen-, Bahn-, Flughafen- oder Industrielärm“ →
+  // Lärmpegelbereich I bis V. Die Zeile „Auflage aus B-Plan“ (3.03 bis 3.08) bleibt Handarbeit.
+  laermpegel: Object.fromEntries(["1", "2", "3", "4", "5"].map((b, i) => [b, [k("3.02"), k("3.09"), k(`3.${10 + i}`)]])),
+  // Seite 5: Haustyp und Gebäudeklasse
+  haustyp: { efh: k("5.01"), efh_einlieger: [k("5.01"), k("5.02")], zfh: k("5.03"), mfh: k("5.04") },
+  gebaeudeklasse: { "1": k("5.05"), "2": k("5.06"), "3": k("5.07") },
 };
-export const ANKREUZ: Record<ProtokollVorlage, Record<string, Record<string, Ankreuz>>> = {
+export const ANKREUZ: Record<ProtokollVorlage, Record<string, Record<string, Ankreuz | Ankreuz[]>>> = {
   schwabenhaus: {
     schneelast: { "1": sh("SLZ", 10), "1a": sh("SLZ", 11), "2": sh("SLZ", 12), "2a": sh("SLZ", 13), "3": sh("SLZ", 14) },
     erdbeben: { "0": sh("Erdbebenzone", 8), "1": sh("Erdbebenzone", 9), "2": sh("Erdbebenzone", 10), "3": sh("Erdbebenzone", 11) },
@@ -165,6 +175,12 @@ export const ANKREUZ: Record<ProtokollVorlage, Record<string, Record<string, Ank
     wasserschutz: { gebiet: sh("Wasserschutz", 2), "1": sh("Wasserschutz", 2), "2": sh("Wasserschutz", 2), "3": sh("Wasserschutz", 2) },
     // Seite 9, „Härtebereich“: nur weich, mittel, hart (mehr als 14 °dH), hier ohne übereinanderliegende Lagen
     wasserhaerte: { weich: sh("Trinkwasserbereich", 0), mittel: sh("Trinkwasserbereich", 1), hart: sh("Trinkwasserbereich", 2), sehr_hart: sh("Trinkwasserbereich", 2) },
+    // Seite 5, „Hausart“: Einfamilienhaus, Zweifamilienhaus (auch Einfamilienhaus mit Einliegerwohnung), mehr als 2
+    // Nutzungseinheiten. „EFH“ steht ein zweites Mal auf Seite 37 (Checkliste) und wird dort mit angekreuzt.
+    haustyp: { efh: sh("Hausart", 0), efh_einlieger: sh("Hausart", 1), zfh: sh("Hausart", 1), mfh: sh("Hausart", 2) },
+    gebaeudeklasse: { "1": sh("Gebäudeklasse", 0), "2": sh("Gebäudeklasse", 1), "3": sh("Gebäudeklasse", 2) },
+    // Kein Ziel: Lärmpegelbereich (Schwabenhaus fragt nur „Schallschutz Auflagen seitens B-Plan“) und „B-Plan“ (ein
+    // einzelner Kreis ohne Beschriftung im Inventar; Bedeutung noch nicht geklärt, docs/offene-fragen.md)
   },
   "living-haus": FB22_ANKREUZ,
   "bien-zenker": FB22_ANKREUZ,
@@ -181,7 +197,7 @@ export function ankreuzWerte(vorlage: ProtokollVorlage, angaben: Record<string, 
     const a = angaben?.[thema];
     if (!a) continue;
     const ziel = ziele[a.wert];
-    if (ziel) kreuze.push(ziel);
+    if (ziel) kreuze.push(...(Array.isArray(ziel) ? ziel : [ziel]));
     else if (!OHNE_KREUZ_RICHTIG[vorlage]?.[thema]?.includes(a.wert)) offen.push(a.anzeige);
   }
   return { kreuze, offen };

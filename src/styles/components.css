@@ -6132,6 +6132,12 @@ li:first-child > .doc-card {
   gap: var(--sp-3);
 }
 
+/* Angaben zum Bauvorhaben: längere Beschriftungen und Hinweise */
+.pp-grid-breit {
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  margin-bottom: var(--sp-3);
+}
+
 @media (max-width: 480px) {
   .pp-grid {
     grid-template-columns: minmax(0, 1fr);
