@@ -10,7 +10,19 @@ import { createDemoRepo } from "../../lib/demoRepo";
 import type { Repo } from "../../lib/repo";
 import { SessionProvider } from "../../lib/session";
 import { DataProvider, useData } from "../../lib/store";
+import type { Dataset } from "../../lib/types";
+import { vorlageFuerFirma } from "../../lib/planungsprotokoll/vorlagen";
 import { PlanungsprotokollTab } from "./PlanungsprotokollTab";
+
+// Die PDF-Erzeugung selbst prüft planungsprotokoll.test.ts; hier zählt nur, mit welchem Datenstand sie aufgerufen wird
+const erzeugt: Dataset[] = [];
+vi.mock("../../lib/planungsprotokoll/erzeugen", async (original) => ({
+  ...(await original<typeof import("../../lib/planungsprotokoll/erzeugen")>()),
+  protokollErzeugen: async (_repo: Repo, data: Dataset) => {
+    erzeugt.push(data);
+    return { blob: new Blob(["%PDF-1.4"], { type: "application/pdf" }), fileName: "Planungsprotokoll_Test.pdf", gesetzt: 0, leer: 0 };
+  },
+}));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -89,12 +101,44 @@ describe("PlanungsprotokollTab: Angaben für Seite 1", () => {
     expect((host.ownerDocument.getElementById(`pp-${projectId}-gemeinde-name`) as HTMLInputElement).value).toBe("Gemeindeverwaltung Musterstadt");
   });
 
-  it("Baugrundgutachter und Vermesser: in der Übersicht steht der Standard aus den Bürodaten, auch mit Eintrag im Projekt", async () => {
+  it("Planungsprotokoll erzeugen: sucht zuerst, was auf Seite 1 fehlt, und erzeugt mit dem neuen Stand; beim zweiten Mal ohne Suche", async () => {
+    // Projekt mit Vorlage (Hausbaufirma mit Planungsprotokoll) und vollständigem Bauort, ohne die gesuchten Beteiligten
+    const d = await repo.load(ADMIN);
+    const p = d.projects.find((x) => vorlageFuerFirma(d.companies.find((c) => c.id === x.companyId)?.name))!;
+    projectId = p.id;
+    await repo.updateProject(p.id, {
+      project: { bundesland: "BW", location: "89000 Musterstadt" },
+      bauherr: { phone: null, email: null, address: null, buildingAddress: null, siteStreet: "Musterstraße 3", sitePostalCode: "89000", siteCity: "Musterstadt" },
+      parties: { gemeinde: null, bauamt: null, wasser: null, abwasser: null, strom: null, schornsteinfeger: null },
+    });
+    let suchen = 0;
+    const basis = repo;
+    repo = { ...basis, versorgerSuchen: async (a) => (suchen++, basis.versorgerSuchen(a)) };
+    erzeugt.length = 0;
+    await anzeigen();
+    await act(async () => knopf(/^Planungsprotokoll erzeugen/).click());
+    for (let i = 0; i < 10 && !erzeugt.length; i++) await warten();
+    expect(suchen).toBe(1);
+    // Das PDF bekommt den Stand nach der Suche, nicht den von vor dem Klick
+    const rollen = erzeugt[0].parties.filter((x) => x.projectId === p.id).map((x) => x.role);
+    expect(rollen).toEqual(expect.arrayContaining(["bauamt", "wasser", "abwasser"]));
+    expect(erzeugt[0].standortAngaben.find((x) => x.projectId === p.id)?.angaben.wasserhaerte?.wert).toBe("hart");
+    expect(host.textContent).toContain("Eingetragen und gespeichert");
+    // Der unsichere Strom bleibt offen: ein zweites Erzeugen sucht nicht noch einmal
+    await warten();
+    await act(async () => knopf(/^Planungsprotokoll erzeugen/).click());
+    for (let i = 0; i < 10 && erzeugt.length < 2; i++) await warten();
+    expect(erzeugt.length).toBe(2);
+    expect(suchen).toBe(1);
+  });
+
+  it("Übersicht: beim Baugrundgutachter der Standard aus den Bürodaten, beim Vermesser der Eintrag im Projekt", async () => {
     await repo.updateProject(projectId, { parties: { vermesser: { name: "Vermessung Muster" } } });
     await anzeigen();
     const zeilen = [...host.querySelectorAll(".pp-rollen summary")].map((x) => x.textContent ?? "");
     expect(zeilen.find((z) => z.startsWith("Baugrundgutachter"))).toContain("Standard: Baugrundbüro Muster (Demo)");
-    expect(zeilen.find((z) => z.startsWith("Vermesser"))).toContain("Standard: Baugrundbüro Muster (Demo)");
+    expect(zeilen.find((z) => z.startsWith("Vermesser"))).toContain("Vermessung Muster");
+    expect(zeilen.find((z) => z.startsWith("Vermesser"))).not.toContain("Standard:");
     expect(await partei("baugrundgutachter")).toBeUndefined();
   });
 

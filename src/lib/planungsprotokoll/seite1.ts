@@ -1,6 +1,7 @@
 // „Seite 1 ausfüllen“ (Absprache ABM 11.11.2026: ein Knopf, alles automatisch). Startet die drei Suchen zugleich:
 //   * Standortangaben (amtliche Daten): Gemeinde aus dem Anschriftenverzeichnis, dazu die vorgewählten Standortwerte,
-//   * Behörden und Versorger (KI-Websuche): Bauamt, Wasser, Abwasser, Strom,
+//   * Behörden und Versorger (KI-Websuche): Bauamt, Wasser, Abwasser, Strom, dazu der Wasserhärtebereich, wenn die Quelle
+//     ihn für genau den Ort nennt,
 //   * Schornsteinfeger (Fegersuche BW).
 // Eingetragen wird nur in leere Rollen; was schon im Projekt steht, bleibt unverändert. Unsichere Treffer („niedrig“ bei
 // den Versorgern, mehrere Kehrbezirke beim Schornsteinfeger) werden nicht übernommen, sondern als offen gemeldet.
@@ -11,7 +12,7 @@ import type { Dataset, PartyRole, StandortWert } from "../types";
 import { protokollDaten } from "./daten";
 import { bauadresseFuerSuche, kontaktAusDetails } from "./schornsteinfeger";
 import { gemeindeAusVerwaltung, uebernahme, zeilenAus } from "./standort";
-import { kontaktAusVorschlag, ROLLE_TEXT, VERSORGER_ROLLEN, versorgerAnfrage } from "./versorger";
+import { HAERTE_LABEL, HAERTE_THEMA, haerteWert, kontaktAusVorschlag, ROLLE_TEXT, VERSORGER_ROLLEN, versorgerAnfrage } from "./versorger";
 
 export interface Seite1Ergebnis {
   /** Neue Beteiligte je Rolle (nur bisher leere Rollen) */
@@ -35,6 +36,20 @@ const ohneLeer = (k: { name: string } & Record<string, string>): PartyInput => {
 
 const meldung = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
+/** Rollen, die „Seite 1 ausfüllen“ suchen kann. */
+const SUCH_ROLLEN: PartyRole[] = ["gemeinde", ...VERSORGER_ROLLEN, "schornsteinfeger"];
+
+/**
+ * Gibt es für die Suche noch etwas zu tun (eine suchbare Rolle leer oder noch keine Standortangaben)? Damit startet
+ * „Planungsprotokoll erzeugen“ die Suche von selbst. Die Wasserhärte allein zählt nicht: Sie käme nur über eine neue,
+ * kostenpflichtige Websuche.
+ */
+export function seite1Offen(data: Pick<Dataset, "parties" | "standortAngaben">, projectId: string): boolean {
+  const leer = (r: PartyRole) => !data.parties.some((p) => p.projectId === projectId && p.role === r && p.name.trim());
+  const standort = data.standortAngaben.find((x) => x.projectId === projectId)?.angaben ?? {};
+  return SUCH_ROLLEN.some(leer) || !Object.keys(standort).length;
+}
+
 export async function seite1Ermitteln(repo: Repo, data: Dataset, projectId: string): Promise<Seite1Ergebnis> {
   const project = data.projects.find((p) => p.id === projectId);
   if (!project) throw new Error("Projekt nicht gefunden");
@@ -47,9 +62,11 @@ export async function seite1Ermitteln(repo: Repo, data: Dataset, projectId: stri
   };
   const offen = (r: PartyRole, grund: string) => ergebnis.offen.push(`${LABEL[r] ?? r}: ${grund}`);
 
+  const bisher = data.standortAngaben.find((x) => x.projectId === projectId)?.angaben ?? {};
+  let haerte: StandortWert | null = null;
+
   // --- Standortangaben und Gemeinde ---------------------------------------------------------------------
   async function standort() {
-    const bisher = data.standortAngaben.find((x) => x.projectId === projectId)?.angaben ?? {};
     const mitGemeinde = leer("gemeinde");
     if (!mitGemeinde && Object.keys(bisher).length) return;
     try {
@@ -90,6 +107,9 @@ export async function seite1Ermitteln(repo: Repo, data: Dataset, projectId: stri
         else if (v.sicherheit === "niedrig") offen(r, `unsicherer Treffer („${v.name}“), bitte unten mit „Behörden und Versorger ermitteln“ prüfen.`);
         else eintragen(r, ohneLeer(kontaktAusVorschlag(v)));
       }
+      // Wasserhärte: nur, wenn die Quelle sie für genau diesen Ort nennt und noch keine übernommen ist
+      const h = res.vorschlaege.wasser?.haerte;
+      if (h?.bereich && h.sicher === true && !bisher[HAERTE_THEMA]) haerte = haerteWert(h.bereich, h, res.abgerufenAm);
     } catch (e) {
       rollen.forEach((r) => offen(r, meldung(e)));
     }
@@ -114,6 +134,12 @@ export async function seite1Ermitteln(repo: Repo, data: Dataset, projectId: stri
   }
 
   await Promise.all([standort(), versorger(), schornsteinfeger()]);
+  // Die Härte liegt bei den Standortangaben: zu den neuen oder den schon übernommenen Werten dazu
+  const h = haerte as StandortWert | null;
+  if (h) {
+    ergebnis.standort = { ...(ergebnis.standort ?? bisher), [HAERTE_THEMA]: h };
+    ergebnis.eingetragen.push(`${HAERTE_LABEL}: ${h.anzeige}`);
+  }
   return ergebnis;
 }
 

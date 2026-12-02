@@ -4,7 +4,7 @@ import { createDemoRepo } from "../demoRepo";
 import type { Repo } from "../repo";
 import type { Dataset, PartyRole } from "../types";
 import { protokollDaten } from "./daten";
-import { seite1Ermitteln, seite1Neu } from "./seite1";
+import { seite1Ermitteln, seite1Neu, seite1Offen } from "./seite1";
 
 const admin = { name: "Mehmet Cetin", role: "admin" as const };
 const SUCHROLLEN: PartyRole[] = ["gemeinde", "bauamt", "wasser", "abwasser", "strom", "schornsteinfeger"];
@@ -34,7 +34,42 @@ describe("Seite 1 ausfüllen", () => {
     expect(e.parties.wasser?.email).toBeNull();
     expect(e.offen.some((x) => x.startsWith("Stromnetzbetreiber: unsicherer Treffer"))).toBe(true);
     expect(e.standort && Object.keys(e.standort).length).toBeGreaterThan(0);
+    // Sichere Wasserhärte aus der Versorgersuche kommt mit zu den Standortangaben
+    expect(e.standort?.wasserhaerte).toMatchObject({ wert: "hart", geaendert: false });
+    expect(Object.keys(e.standort ?? {}).length).toBeGreaterThan(1);
+    expect(e.eingetragen).toContain("Wasserhärtebereich: hart (15,2 °dH)");
     expect(seite1Neu(e)).toBe(true);
+  });
+
+  it("Wasserhärte: zu schon übernommenen Standortangaben dazu, unsichere und vorhandene nicht", async () => {
+    const { repo, data, p } = await vorbereiten();
+    const radon = { wert: "nein", anzeige: "x", quelle: null, abgerufenAm: null, geaendert: false };
+    const mit = (angaben: Dataset["standortAngaben"][number]["angaben"]) => ({ ...data, standortAngaben: [{ projectId: p.id, angaben, geaendertAm: "2026-11-11" }] });
+    const dazu = await seite1Ermitteln(repo, mit({ radon }), p.id);
+    expect(Object.keys(dazu.standort ?? {}).sort()).toEqual(["radon", "wasserhaerte"]);
+    // schon übernommen (z. B. von Hand geändert): bleibt
+    const vorhanden = await seite1Ermitteln(repo, mit({ radon, wasserhaerte: { ...radon, wert: "weich" } }), p.id);
+    expect(vorhanden.standort).toBeNull();
+    // nur vom Vorlieferanten bekannt: nicht übernehmen
+    const unsicher: Repo = {
+      ...repo,
+      versorgerSuchen: async (a) => {
+        const r = await repo.versorgerSuchen(a);
+        if (r.ok && r.vorschlaege.wasser?.haerte) r.vorschlaege.wasser = { ...r.vorschlaege.wasser, haerte: { ...r.vorschlaege.wasser.haerte, sicher: false } };
+        return r;
+      },
+    };
+    expect((await seite1Ermitteln(unsicher, mit({ radon }), p.id)).standort).toBeNull();
+  });
+
+  it("seite1Offen: nur, solange eine suchbare Rolle leer ist oder Standortangaben fehlen", async () => {
+    const { data, p } = await vorbereiten();
+    expect(seite1Offen(data, p.id)).toBe(true);
+    const parties = [...data.parties.filter((x) => x.projectId !== p.id), ...SUCHROLLEN.map((role) => ({ id: role, projectId: p.id, role, name: "Schon da", contact: null }) as Dataset["parties"][number])];
+    expect(seite1Offen({ parties, standortAngaben: [] }, p.id)).toBe(true);
+    const standortAngaben = [{ projectId: p.id, angaben: { radon: { wert: "nein", anzeige: "x", quelle: null, abgerufenAm: null, geaendert: false } }, geaendertAm: "2026-11-11" }];
+    expect(seite1Offen({ parties, standortAngaben }, p.id)).toBe(false);
+    expect(seite1Offen({ parties: parties.filter((x) => x.role !== "wasser"), standortAngaben }, p.id)).toBe(true);
   });
 
   it("lässt Vorhandenes unverändert und sucht dafür nicht", async () => {

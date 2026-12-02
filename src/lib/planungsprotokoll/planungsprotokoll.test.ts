@@ -221,19 +221,21 @@ function dataset(over: { bauherr?: Partial<BauherrContact> | null; parties?: Pro
 }
 
 describe("Protokolldaten aus dem Projekt", () => {
-  it("Baugrundgutachter und Vermesser: immer der Standard aus den Bürodaten (Clayton), nur ohne Standard der des Projekts", () => {
+  it("Baugrundgutachter: immer der Standard aus den Bürodaten (Clayton); Vermesser: der Eintrag im Projekt, sonst leer", () => {
     const gutachter = { name: "Baugrund Muster GmbH", anschrift: "Laborweg 3, 67000 Musterstadt", tel: null, mobil: null, email: "baugrund@example.de" };
     const erwartet = { name: "Baugrund Muster GmbH", anschrift: "Laborweg 3, 67000 Musterstadt", tel: null, mobil: null, mail: "baugrund@example.de", fax: null };
     const standard = protokollDaten(dataset({ buero: { ...BUERO, gutachter } }), "p1").beteiligte;
     expect(standard.baugrundgutachter).toEqual(erwartet);
-    expect(standard.vermesser).toEqual(erwartet);
-    // Einträge im Projekt (z. B. aus dem Vermesservertrag) ändern daran nichts
+    // Ohne Vermesser im Projekt bleibt das Vermessungsbüro leer (nicht der Baugrundgutachter)
+    expect(standard.vermesser.name).toBeNull();
+    expect(standard.vermesser.anschrift).toBeNull();
+    // Der Vermesser aus dem Projekt (z. B. aus dem Vermesservertrag) steht im Protokoll, der Gutachter bleibt der Standard
     const eigene: ProjectParty[] = [
       { projectId: "p1", role: "baugrundgutachter", name: "Geotechnik Älbler", contact: null },
       { projectId: "p1", role: "vermesser", name: "Vermessung Kößler", contact: null },
     ];
     const mitEigenen = protokollDaten(dataset({ buero: { ...BUERO, gutachter }, parties: eigene }), "p1").beteiligte;
-    expect([mitEigenen.baugrundgutachter.name, mitEigenen.vermesser.name]).toEqual(["Baugrund Muster GmbH", "Baugrund Muster GmbH"]);
+    expect([mitEigenen.baugrundgutachter.name, mitEigenen.vermesser.name]).toEqual(["Baugrund Muster GmbH", "Vermessung Kößler"]);
     // ohne Standard: der des Projekts, sonst leer
     const ohneStandard = protokollDaten(dataset({ parties: eigene }), "p1").beteiligte;
     expect([ohneStandard.baugrundgutachter.name, ohneStandard.vermesser.name]).toEqual(["Geotechnik Älbler", "Vermessung Kößler"]);

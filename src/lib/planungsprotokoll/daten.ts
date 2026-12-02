@@ -85,7 +85,9 @@ function kontaktAus(p: ProjectParty | undefined): Kontakt {
 /**
  * Feste Regeln für Seite 1 (Absprache mit ABM, 11.11.2026, docs/entscheidungen.md):
  * - Architekt: nur das Büro (Bürodaten), keine Personennamen.
- * - Vermesser und Baugrundgutachter: immer der Standard aus den Bürodaten (Clayton). Nur ohne Standard der Eintrag im Projekt.
+ * - Baugrundgutachter: immer der Standard aus den Bürodaten (Clayton). Nur ohne Standard der Eintrag im Projekt.
+ * - Vermesser: der Eintrag im Projekt (aus dem Vermesservertrag oder von Hand), sonst leer. Geändert am 02.12.2026:
+ *   Vorher stand auch hier der Standard, also der Baugrundgutachter mit seiner Baugrund-Adresse.
  * - Kellerbauer/Bodenplatte: die Hausbaufirma. Ein Eintrag im Projekt geht vor, z. B. „Bauseits“ bei Kauf ohne Keller/Bodenplatte.
  * - Erdbau: „nicht bekannt“, solange im Projekt keiner steht.
  * - Gas und Fernwärme: bleiben leer.
@@ -107,7 +109,7 @@ export function standardGutachter(buero: BueroDaten | null): Kontakt | null {
   return { name: clean(g?.name), anschrift: clean(g?.anschrift), tel: clean(g?.tel), mobil: clean(g?.mobil), mail: clean(g?.email), fax: null };
 }
 
-/** Vermesser und Baugrundgutachter: immer der Standard aus den Bürodaten; nur ohne Standard der Eintrag im Projekt. */
+/** Baugrundgutachter: immer der Standard aus den Bürodaten; nur ohne Standard der Eintrag im Projekt. */
 export function gutachterKontakt(buero: BueroDaten | null, projekt: ProjectParty | undefined): Kontakt {
   return standardGutachter(buero) ?? kontaktAus(projekt);
 }
@@ -175,7 +177,7 @@ export function protokollDaten(data: Pick<Dataset, "projects" | "bauherren" | "p
   const kontakt = (r: ProtokollRolle): Kontakt => {
     if (IMMER_LEER.includes(r)) return { ...leer };
     if (r === "architekt") return architektKontakt(data.buero);
-    if (r === "vermesser" || r === "baugrundgutachter") return gutachterKontakt(data.buero, party(r));
+    if (r === "baugrundgutachter") return gutachterKontakt(data.buero, party(r));
     if (r === "kellerbauer") return kellerKontakt(party(r), firma);
     const k = kontaktAus(party(r));
     return r === "erdbauer" && !k.name ? { ...leer, name: ERDBAU_UNBEKANNT } : k;

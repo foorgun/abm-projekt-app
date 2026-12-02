@@ -103,8 +103,8 @@ Nicht geraten, sondern gesammelt. Antworten bitte direkt hier eintragen.
   Gewollt, oder lieber leer lassen?
 - Living Haus/Bien-Zenker haben nur eine „Genehmigungsbehörde (Gemeinde bzw. Bauamt)“: die App setzt das Bauamt ein, ohne Bauamt die
   Gemeinde. Passt das?
-- Vermesser und Baugrundgutachter: Werden sie auf Seite 1 oder 2 abgefragt (Mehmet prüft)? Die App füllt beide mit dem Standard
-  (Clayton), bei Schwabenhaus auf Seite 1.
+- Vermesser und Baugrundgutachter: Werden sie auf Seite 1 oder 2 abgefragt (Mehmet prüft)? Die App füllt den Baugrundgutachter
+  mit dem Standard (Clayton), den Vermesser seit 02.12.2026 mit dem Eintrag aus dem Projekt (sonst leer).
 - Architekt: In der Zusammenfassung des Calls steht „HBM Bäcker & Co. GbR“. Die App nimmt den Büronamen aus den Einstellungen
   (Bürodaten); vermutlich ist „ABM … Becker und Cetin GbR“ gemeint. Bitte dort die gewünschte Schreibweise eintragen.
 - Schwabenhaus hat beim Schornsteinfeger nur ein Telefonfeld („SchornsteinTel“, im Formular beschriftet mit „Mobil:“). Die App setzt
