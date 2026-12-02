@@ -165,6 +165,8 @@ export function demoStandort(p: Projektangaben, jetzt = new Date()): StandortAnt
     bundesland: anfrage.land,
     gemeinde: "Musterstadt",
     genauigkeit: "haus",
+    // erfundener Punkt für das Kartenbild der Lärmkartierung
+    punkt: { lat: 48.4, lon: 9.98 },
     verwaltung: { name: "Gemeindeverwaltung Musterstadt", anschrift: "Rathausplatz 1, 89000 Musterstadt", email: "rathaus@musterstadt.example", quelle: DEMO_QUELLE },
     ergebnisse: THEMEN.map((thema): Ergebnis => {
       const w = DEMO_WERTE[thema];

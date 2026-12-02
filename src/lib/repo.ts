@@ -8,6 +8,7 @@ import type { DraftFormState, ExtractRequest, ExtractResponse, ProjectDraft } fr
 import type { DetailAntwort, Fehler as SchornsteinfegerFehler, SuchAnfrage, SuchAntwort } from "./planungsprotokoll/schornsteinfeger";
 import type { VersorgerAnfrage, VersorgerAntwort, VersorgerFehler } from "./planungsprotokoll/versorger";
 import type { StandortAntwort, StandortFehler } from "./planungsprotokoll/standort";
+import type { LaermKarteAntwort } from "./planungsprotokoll/laermNachweis";
 import type { StandortWert,
   Abwesenheit,
   Activity,
@@ -406,6 +407,8 @@ export interface Repo {
    * Schreibt nichts ins Projekt. Wirft nie wegen der Dienste: Fehler kommen als { ok: false } bzw. als Status je Thema zurück.
    */
   standortAnalyse(projectId: string): Promise<StandortAntwort | StandortFehler>;
+  /** Kartenbilder der Lärmkartierung um den Standort (Grundkarte und Lärm-Ebenen); es gehen nur Koordinaten an die Dienste. */
+  laermKarte(punkt: { land: string; lat: number; lon: number }): Promise<LaermKarteAntwort | StandortFehler>;
   /** Übernommene Standortangaben speichern (ersetzt die bisherigen des Projekts). Nur diese landen im PDF. */
   saveStandortAngaben(projectId: string, angaben: Record<string, StandortWert>): Promise<void>;
 

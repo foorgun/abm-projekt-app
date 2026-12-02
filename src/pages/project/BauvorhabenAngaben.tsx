@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
-import { Home } from "lucide-react";
+import { Home, Map as MapIcon } from "lucide-react";
 import { useToast } from "../../components/Toast";
 import { Button, Card, CardBody, CardHead, Field, Select } from "../../components/ui";
 import { ANGABE_AUSWAHL, ANGABE_LABEL, ANGABE_THEMEN, angabeWert, gebaeudeklasseAus, type AngabeThema } from "../../lib/planungsprotokoll/standort";
+import { nachweisBild, nachweisDateiname } from "../../lib/planungsprotokoll/laermNachweis";
+import { PROTOKOLL_ORDNER } from "../../lib/planungsprotokoll/vorlagen";
 import { ankreuzWerte } from "../../lib/planungsprotokoll/zuordnung";
 import { useData } from "../../lib/store";
 import type { Dataset, Project, ProtokollVorlage } from "../../lib/types";
@@ -21,7 +23,8 @@ type Wahl = Record<AngabeThema, string>;
  * liegen bei den Standortangaben und werden im PDF angekreuzt. Leer heißt: nichts ankreuzen.
  */
 export function BauvorhabenAngaben({ project, data, vorlage }: { project: Project; data: Dataset; vorlage: ProtokollVorlage | null }) {
-  const { mutate } = useData();
+  const { repo, mutate } = useData();
+  const [karteBusy, setKarteBusy] = useState(false);
   const toast = useToast();
   const angaben = data.standortAngaben.find((x) => x.projectId === project.id)?.angaben ?? {};
   const gespeichert = Object.fromEntries(ANGABE_THEMEN.map((t) => [t, angaben[t]?.wert ?? ""])) as Wahl;
@@ -62,6 +65,29 @@ export function BauvorhabenAngaben({ project, data, vorlage }: { project: Projec
     toast("Angaben zum Bauvorhaben gespeichert", "ok");
   }
 
+  // Lärmkartierung als Nachweis: Standort (aus dem Zwischenspeicher der Analyse) → Kartenbilder → PNG im Projektordner
+  async function nachweisAblegen() {
+    setKarteBusy(true);
+    setFehler(null);
+    try {
+      const s = await repo.standortAnalyse(project.id);
+      if (!s.ok) return setFehler(s.message);
+      if (!s.punkt) return setFehler("Die Standortanalyse liefert noch keine Koordinaten. Bitte die Funktion standort-analyse neu einrichten.");
+      const k = await repo.laermKarte({ land: s.bundesland, ...s.punkt });
+      if (!k.ok) return setFehler(k.message);
+      const laerm = s.ergebnisse.find((e) => e.thema === "laerm");
+      const blob = await nachweisBild(k, { adresse: s.adresse, ...s.punkt, ergebnis: laerm?.status === "ermittelt" ? (laerm.anzeige ?? laerm.wert) : null, ungenau: s.genauigkeit !== "haus" });
+      const name = nachweisDateiname(project.bauherrLabel);
+      const res = await mutate((r) => r.uploadDocument({ projectId: project.id, folderPath: PROTOKOLL_ORDNER, file: { name, size: blob.size, type: "image/png" }, blob }));
+      if (!res.ok) return setFehler(res.error);
+      toast("Lärmkartierung abgelegt", "ok", `${name} liegt im Ordner „${PROTOKOLL_ORDNER}“.`);
+    } catch (e) {
+      setFehler(e instanceof Error ? e.message : String(e));
+    } finally {
+      setKarteBusy(false);
+    }
+  }
+
   const ohneZiel = vorlage ? ANGABE_THEMEN.filter((t) => wahl[t] && !ankreuzWerte(vorlage, { [t]: angabeWert(t, wahl[t]) }).kreuze.length) : [];
 
   return (
@@ -89,6 +115,9 @@ export function BauvorhabenAngaben({ project, data, vorlage }: { project: Projec
           </p>
         )}
         <div className="pp-actions">
+          <Button size="sm" icon={<MapIcon size={14} />} disabled={karteBusy} onClick={() => void nachweisAblegen()}>
+            {karteBusy ? "Karte wird geholt …" : "Lärmkartierung als Nachweis ablegen"}
+          </Button>
           <Button size="sm" variant="primary" disabled={busy || !dirty} onClick={() => void speichern()}>
             {busy ? "Speichert …" : "Bauvorhaben speichern"}
           </Button>

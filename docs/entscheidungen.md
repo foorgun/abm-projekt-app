@@ -968,3 +968,20 @@ Aus der Besprechung vom 28.11.2026. Regeln in `src/lib/planungsprotokoll/standor
   Annahme; Doppelhaushälften (Klasse 2) und die Gebäudehöhe kennt die App nicht.
 - **Noch nicht gebaut:** Screenshot der Lärmkartierung als Nachweis, Auflagen und Gebäudevorgaben aus dem Bebauungsplan,
   Haustyp aus dem Plankopf, Bestandsgebäude, Angaben aus Werkvertrag und Leistungszusammenstellung, Flächenkennzahlen.
+
+## Lärmkartierung als Nachweis (02.12.2026)
+
+Aus der Besprechung vom 28.11.2026: Der Hausbaufirma wird ein Bild der Lärmkartierung beigelegt.
+
+- **Knopf „Lärmkartierung als Nachweis ablegen“** in der Karte „Angaben zum Bauvorhaben“. Ergebnis: ein PNG im Ordner
+  „08 Bauantrag“ mit Grundkarte, Lärmflächen, Standortmarke in der Bildmitte, Legende, Adresse, Koordinaten, Wert am
+  Standort, Quelle und Abrufdatum. Jeder Klick legt eine neue Datei ab, nichts wird überschrieben.
+- **Bilder über die Edge Function** `standort-analyse` (Aufruf `{ karte: { land, lat, lon } }`), nicht direkt aus dem
+  Browser: So erfahren die Kartendienste weder die IP-Adresse der Nutzer noch mehr als die Koordinaten. Zusammengesetzt
+  wird im Browser (`src/lib/planungsprotokoll/laermNachweis.ts`). Kein Tageslimit; aufrufen dürfen nur Admin und Mitarbeiter.
+- **Quellen:** Grundkarte TopPlusOpen des BKG (dl-de/by-2-0). Lärm: BW Straßenverkehr LDEN der LUBW, BY
+  Hauptverkehrsstraßen LDEN des LfU, HE Straße, Schiene, Industrie und Großflughafen LDEN des HLNUG (alle 2022).
+- **Einschränkungen:** Der Dienst der LUBW zeichnet die Lärmflächen einfarbig, ohne Pegelstufen; der Pegel am Standort
+  steht im Text. Für BW und BY fehlen Schiene, Flughafen und Industrie, für Ballungsräume (z. B. Stuttgart, München)
+  liefern die Landesdienste keine Flächen. Das Bild ersetzt deshalb nicht in jedem Fall den Blick in den Viewer des Landes.
+- **Ausschnitt:** 1,2 km breit (`KARTE`), Annahme.

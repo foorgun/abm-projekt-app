@@ -82,6 +82,8 @@ export interface StandortAntwort {
   ergebnisse: Ergebnis[];
   /** Gemeindeverwaltung (Vorschlag für Seite 1); null, wenn die Gemeinde nicht eindeutig bestimmt ist. Ältere Funktionen liefern das Feld nicht. */
   verwaltung?: Verwaltung | null;
+  /** Koordinaten des Standorts (für das Kartenbild der Lärmkartierung). Ältere Funktionen liefern das Feld nicht. */
+  punkt?: { lat: number; lon: number };
 }
 
 export interface StandortFehler {
@@ -343,9 +345,22 @@ const VIEWER: Record<Exclude<Thema, "hoehe" | "kueste">, Record<Land, string>> =
     HE: "https://geoportal.hessen.de",
   },
   radon: { BW: "https://www.imis.bfs.de/geoportal/", BY: "https://www.imis.bfs.de/geoportal/", HE: "https://www.imis.bfs.de/geoportal/" },
-  wasserschutz: { BW: "https://umweltdaten.lubw.baden-wuerttemberg.de", BY: "https://www.umweltatlas.bayern.de", HE: "https://umweltdaten.hessen.de" },
-  hochwasser: { BW: "https://udo.lubw.baden-wuerttemberg.de/public/", BY: "https://www.umweltatlas.bayern.de", HE: "https://umweltdaten.hessen.de" },
-  laerm: { BW: "https://udo.lubw.baden-wuerttemberg.de/public/", BY: "https://www.umweltatlas.bayern.de", HE: "https://laerm.hessen.de" },
+  // Karten-Viewer der Länder, wie ABM sie nutzt (Linkliste vom 02.12.2026)
+  wasserschutz: {
+    BW: "https://umweltdaten.lubw.baden-wuerttemberg.de/repositories/wasser_wawig,EauUiIJeX65gEjngHBq6/workbooks/Wasserschutzgebiete,bdLhFH5EF7M__9Xm6VyN/worksheets/Wasserschutzgebiete,UY2Dc3dqb59Q4vJqWhmF",
+    BY: "https://www.umweltatlas.bayern.de/mapapps/resources/apps/umweltatlas/index.html?lang=de&itoc=wrrl_vt_70",
+    HE: "https://www.geoportalnordhessen.de/de/bewirtschaftungsgebiete.html",
+  },
+  hochwasser: {
+    BW: "https://udo.lubw.baden-wuerttemberg.de/public/pages/map/default/index.xhtml?mapId=fe4d48ba-cb23-43f7-9d1a-707264a4df95&repositoryItemGlobalId=.Wasser.Hochwasser+und+%C3%9Cberflutungsgefahr.Hochwassergefahrenkarten.HWGK_PUB_UDO_UF.mml",
+    BY: "https://www.umweltatlas.bayern.de/mapapps/resources/apps/umweltatlas/index.html?lang=de&dn=lfu_domain-naturgefahren",
+    HE: "https://www.geoportal.hessen.de/map?WMC=748",
+  },
+  laerm: {
+    BW: "https://udo.lubw.baden-wuerttemberg.de/public/pages/map/default/index.xhtml?mapId=da54a571-99cd-4cff-bc9b-bc78a794c2d7&repositoryItemGlobalId=.L%C3%A4rm.umgebungslaerm2022.mml",
+    BY: "https://www.umweltatlas.bayern.de/mapapps/resources/apps/umweltatlas/index.html?lang=de&dn=lfu_domain-laerm",
+    HE: "https://umweltdaten.hessen.de/mapapps/resources/apps/laerm/index.html?lang=de",
+  },
   strom: { BW: "https://www.marktstammdatenregister.de/MaStR", BY: "https://www.marktstammdatenregister.de/MaStR", HE: "https://www.marktstammdatenregister.de/MaStR" },
 };
 export const viewerFuer = (thema: Thema, land: Land): string | null => (thema === "hoehe" || thema === "kueste" ? null : VIEWER[thema][land]);
@@ -873,7 +888,7 @@ export async function analysieren(a: Anfrage, d: Dienste): Promise<StandortAntwo
     if (imUmkreisGleich.has(e.thema)) return { ...e, hinweis: [strassenHinweis, "In der Umgebung (rund 150 m) gilt überall derselbe Wert.", e.hinweis].filter(Boolean).join(" ") };
     return { ...e, vorgewaehlt: false, hinweis: [strassenHinweis, e.hinweis].filter(Boolean).join(" ") };
   });
-  return { ok: true, adresse: adresseText(a), bundesland: land, gemeinde: s.gemeinde, genauigkeit: s.genauigkeit, ergebnisse: fertig, verwaltung: verwaltungZu(d.tabellen, s.ags) };
+  return { ok: true, adresse: adresseText(a), bundesland: land, gemeinde: s.gemeinde, genauigkeit: s.genauigkeit, ergebnisse: fertig, verwaltung: verwaltungZu(d.tabellen, s.ags), punkt: { lat: s.lat, lon: s.lon } };
 }
 
 // ---------------------------------------------------------------------------
@@ -881,6 +896,99 @@ export async function analysieren(a: Anfrage, d: Dienste): Promise<StandortAntwo
 // ---------------------------------------------------------------------------
 
 /** Beginn des Tages (UTC) für das Tageslimit. */
+// ---------------------------------------------------------------------------
+// Lärmkartierung als Kartenbild (Nachweis für die Hausbaufirma, Besprechung 28.11.2026). Die Funktion holt Grundkarte und
+// Lärm-Ebenen für einen Ausschnitt um den Standort; zusammengesetzt wird das Bild in der App. Gesendet werden nur
+// Koordinaten, keine Adresse und keine Namen.
+// ---------------------------------------------------------------------------
+
+/** Bildgröße in Pixeln und halbe Breite des Ausschnitts in Metern (Annahme: 1,2 km Breite zeigt Grundstück und Lärmquelle). */
+export const KARTE = { breite: 1000, hoehe: 700, halbeBreiteM: 600 } as const;
+const GRUNDKARTE = "https://sgx.geodatenzentrum.de/wms_topplus_open";
+const GRUNDKARTE_QUELLE = "Grundkarte: © Bundesamt für Kartographie und Geodäsie, TopPlusOpen (dl-de/by-2-0)";
+const BW_LAERM_KARTE = "https://rips-gdi.lubw.baden-wuerttemberg.de/arcgis/rest/services/wfs/Umgebungslaermkartierung_Strassenenverkehrslaerm_24_Stunden/MapServer/export";
+const HE_LAERM_KARTE = "https://umweltatlas.hessen.de/arcgis/rest/services/laerm/laerm_oden/MapServer/export";
+
+/** Web-Mercator (EPSG:3857) in Metern. */
+export function mercator(lat: number, lon: number): [number, number] {
+  const r = 20037508.342789244;
+  return [(lon * r) / 180, (Math.log(Math.tan(((90 + lat) * Math.PI) / 360)) / Math.PI) * r];
+}
+
+/** Ausschnitt um den Punkt in EPSG:3857, im Seitenverhältnis des Bildes. Der Punkt liegt in der Bildmitte. */
+export function kartenBbox(lat: number, lon: number): [number, number, number, number] {
+  const [x, y] = mercator(lat, lon);
+  const hb = KARTE.halbeBreiteM / Math.cos((lat * Math.PI) / 180);
+  const hh = (hb * KARTE.hoehe) / KARTE.breite;
+  return [x - hb, y - hh, x + hb, y + hh];
+}
+
+export interface LaermKarteQuellen {
+  grundkarte: string;
+  /** Lärm-Ebenen, durchsichtig, in Zeichenreihenfolge */
+  ebenen: string[];
+  /** Was die Ebenen zeigen */
+  ebenenText: string;
+  quelle: string;
+  grundkarteQuelle: string;
+  /** Farblegende: ArcGIS liefert sie als JSON je Ebene (Farbfeld und Text), ein WMS als fertiges Bild */
+  legende: { art: "arcgis"; url: string; ebene: number } | { art: "bild"; url: string };
+}
+
+export interface LegendenEintrag { text: string; bild: string }
+
+/** Legende einer Ebene aus der ArcGIS-Antwort (…/MapServer/legend?f=json). Nicht lesbar: null. */
+export function legendeLesen(json: string, ebene: number): LegendenEintrag[] | null {
+  try {
+    const l = (JSON.parse(json) as { layers?: { layerId?: number; legend?: { label?: string; contentType?: string; imageData?: string }[] }[] }).layers?.find((x) => x.layerId === ebene);
+    if (!l || !Array.isArray(l.legend)) return null;
+    return l.legend.filter((e) => typeof e.imageData === "string" && e.imageData).map((e) => ({ text: String(e.label ?? "").trim(), bild: `data:${e.contentType ?? "image/png"};base64,${e.imageData}` }));
+  } catch {
+    return null;
+  }
+}
+
+/** Adressen der Kartenbilder je Bundesland. */
+export function laermKarte(land: Land, lat: number, lon: number): LaermKarteQuellen {
+  const bbox = kartenBbox(lat, lon).map((n) => n.toFixed(2)).join(",");
+  const wms = (basis: string, layer: string, format: string, durchsichtig: boolean) =>
+    `${basis}?${new URLSearchParams({ SERVICE: "WMS", VERSION: "1.1.1", REQUEST: "GetMap", LAYERS: layer, STYLES: "", SRS: "EPSG:3857", BBOX: bbox, WIDTH: String(KARTE.breite), HEIGHT: String(KARTE.hoehe), FORMAT: format, ...(durchsichtig ? { TRANSPARENT: "TRUE" } : {}) })}`;
+  const arcgis = (basis: string, layers?: string) =>
+    `${basis}?${new URLSearchParams({ bbox, bboxSR: "3857", imageSR: "3857", size: `${KARTE.breite},${KARTE.hoehe}`, format: "png32", transparent: "true", f: "image", ...(layers ? { layers } : {}) })}`;
+  const grundkarte = wms(GRUNDKARTE, "web", "image/jpeg", false);
+  if (land === "BW") {
+    return { grundkarte, ebenen: [arcgis(BW_LAERM_KARTE)], ebenenText: "Straßenverkehrslärm, LDEN (24 Stunden)", quelle: "LUBW, Umgebungslärmkartierung Straßenverkehr (2022)", grundkarteQuelle: GRUNDKARTE_QUELLE, legende: { art: "arcgis", url: BW_LAERM_KARTE.replace(/export$/, "legend?f=json"), ebene: 0 } };
+  }
+  if (land === "BY") {
+    return { grundkarte, ebenen: [wms(`${LFU}/laerm/hauptverkehrsstrassen`, "mroadbylden2022", "image/png", true)], ebenenText: "Lärm an Hauptverkehrsstraßen, LDEN", quelle: "Bayerisches Landesamt für Umwelt, www.lfu.bayern.de (Umgebungslärmkartierung 2022)", grundkarteQuelle: GRUNDKARTE_QUELLE, legende: { art: "bild", url: `${LFU}/laerm/hauptverkehrsstrassen?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetLegendGraphic&LAYER=mroadbylden2022&FORMAT=image/png` } };
+  }
+  // Hessen: LDEN von Straße (0), Schiene (2), Industrie (4) und Großflughafen (6) in einem Bild
+  return { grundkarte, ebenen: [arcgis(HE_LAERM_KARTE, "show:0,2,4,6")], ebenenText: "Straße, Schiene, Industrie und Großflughafen, LDEN", quelle: "HLNUG, Umgebungslärmkartierung 2022 (Hessen)", grundkarteQuelle: GRUNDKARTE_QUELLE, legende: { art: "arcgis", url: HE_LAERM_KARTE.replace(/export$/, "legend?f=json"), ebene: 0 } };
+}
+
+export interface LaermKarteAntwort {
+  ok: true;
+  /** Bilder als data:-URL */
+  grundkarte: string;
+  ebenen: string[];
+  /** Farblegende (Farbfeld als data:-URL und Text); leer, wenn der Dienst keine liefert. Ein Eintrag ohne Text ist ein fertiges Legendenbild. */
+  legende: LegendenEintrag[];
+  ebenenText: string;
+  quelle: string;
+  grundkarteQuelle: string;
+  abgerufenAm: string;
+}
+
+/** Aufruf { karte: { land, lat, lon } }: nur unterstützte Länder und Koordinaten in Deutschland. Kein Kartenaufruf: undefined. */
+export function parseKarte(body: unknown): { land: Land; lat: number; lon: number } | null | undefined {
+  const k = (body as { karte?: unknown } | null)?.karte;
+  if (k === undefined) return undefined;
+  const { land, lat, lon } = (k ?? {}) as { land?: unknown; lat?: unknown; lon?: unknown };
+  if (land !== "BW" && land !== "BY" && land !== "HE") return null;
+  if (typeof lat !== "number" || typeof lon !== "number" || !(lat > 47 && lat < 55.2 && lon > 5.5 && lon < 15.5)) return null;
+  return { land, lat, lon };
+}
+
 export function tagesbeginn(now: Date): string {
   return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())).toISOString();
 }
