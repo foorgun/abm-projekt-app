@@ -5,6 +5,9 @@
 //   * Schornsteinfeger (Fegersuche BW).
 // Eingetragen wird nur in leere Rollen; was schon im Projekt steht, bleibt unverändert. Unsichere Treffer („niedrig“ bei
 // den Versorgern, mehrere Kehrbezirke beim Schornsteinfeger) werden nicht übernommen, sondern als offen gemeldet.
+// Fehlt die PLZ des Bauorts (häufig bei Projekten aus einer Honorarvereinbarung), läuft die Standortanalyse zuerst: Nennt die
+// Adresssuche die PLZ eindeutig, wird sie am Bauort eingetragen und die beiden anderen Suchen starten damit. Ohne PLZ
+// starten sie nicht.
 // Die Funktion speichert nichts; das macht der Aufrufer mit dem Ergebnis (ein Speichervorgang).
 
 import type { PartyInput, Repo } from "../repo";
@@ -19,6 +22,8 @@ export interface Seite1Ergebnis {
   parties: Partial<Record<PartyRole, PartyInput>>;
   /** Standortangaben zum Speichern; null: nichts Neues (schon übernommen oder nicht ermittelt) */
   standort: Record<string, StandortWert> | null;
+  /** Ermittelte PLZ des Bauorts (Feld „Bauort PLZ“ am Bauherrn-Kontakt); null: nichts zu ändern */
+  bauortPlz: string | null;
   /** Was eingetragen wird, lesbar („Gemeinde: Stadt Ulm“) */
   eingetragen: string[];
   /** Was offen bleibt, mit Grund */
@@ -50,12 +55,30 @@ export function seite1Offen(data: Pick<Dataset, "parties" | "standortAngaben">, 
   return SUCH_ROLLEN.some(leer) || !hatStandortwerte(standort);
 }
 
+type BauortDaten = Pick<Dataset, "projects" | "bauherren" | "parties" | "buero" | "companies">;
+
+/** Was der PLZ des Bauorts fehlt, mit dem Ort der Eingabe; null: Sie steht fünfstellig am Projekt. */
+export function bauortPlzFehlt(data: BauortDaten, projectId: string): string | null {
+  const { anfrage } = versorgerAnfrage(protokollDaten(data, projectId).bauort);
+  return anfrage ? null : "Die PLZ des Bauorts fehlt. Bitte in der Übersicht bei „Projektdaten“ über den Stift den Bauort als „PLZ Ort“ eintragen (z. B. „89073 Ulm“).";
+}
+
+/** Bauadresse, mit der zuletzt gesucht wurde: Ändert sie sich, lohnt eine neue Suche. */
+export function bauortSchluessel(data: BauortDaten, projectId: string): string {
+  const b = protokollDaten(data, projectId).bauort;
+  return [b.strasse, b.plzOrt, b.bundesland].map((x) => x ?? "").join("|");
+}
+
 export async function seite1Ermitteln(repo: Repo, data: Dataset, projectId: string): Promise<Seite1Ergebnis> {
   const project = data.projects.find((p) => p.id === projectId);
   if (!project) throw new Error("Projekt nicht gefunden");
   const contact = data.bauherren.find((b) => b.projectId === projectId) ?? null;
   const leer = (r: PartyRole) => !data.parties.some((p) => p.projectId === projectId && p.role === r && p.name.trim());
-  const ergebnis: Seite1Ergebnis = { parties: {}, standort: null, eingetragen: [], offen: [] };
+  const ergebnis: Seite1Ergebnis = { parties: {}, standort: null, bauortPlz: null, eingetragen: [], offen: [] };
+  let bauort = protokollDaten(data, projectId).bauort;
+  const plzFehlt = !versorgerAnfrage(bauort).anfrage;
+  // Für den Schornsteinfeger: Straße und PLZ, nach der Standortanalyse mit der ermittelten PLZ
+  let sitePostalCode = contact?.sitePostalCode ?? null;
   const eintragen = (r: PartyRole, k: PartyInput) => {
     ergebnis.parties[r] = k;
     ergebnis.eingetragen.push(`${LABEL[r] ?? r}: ${k.name}`);
@@ -68,12 +91,19 @@ export async function seite1Ermitteln(repo: Repo, data: Dataset, projectId: stri
   // --- Standortangaben und Gemeinde ---------------------------------------------------------------------
   async function standort() {
     const mitGemeinde = leer("gemeinde");
-    if (!mitGemeinde && hatStandortwerte(bisher)) return;
+    if (!mitGemeinde && hatStandortwerte(bisher) && !plzFehlt) return;
     try {
       const res = await repo.standortAnalyse(projectId);
       if (!res.ok) {
         if (mitGemeinde) offen("gemeinde", [...new Set([res.message, ...(res.fehlt ?? [])])].join(" "));
         return;
+      }
+      if (plzFehlt && res.plz) {
+        ergebnis.bauortPlz = res.plz;
+        ergebnis.eingetragen.push(`PLZ des Bauorts: ${res.plz}`);
+        // Ohne PLZ steht in plzOrt nur der Ort
+        bauort = { ...bauort, plzOrt: [res.plz, bauort.plzOrt].filter(Boolean).join(" ") };
+        sitePostalCode = res.plz;
       }
       if (mitGemeinde) {
         if (res.verwaltung) eintragen("gemeinde", gemeindeAusVerwaltung(res.verwaltung, undefined));
@@ -98,7 +128,7 @@ export async function seite1Ermitteln(repo: Repo, data: Dataset, projectId: stri
   async function versorger() {
     const rollen = VERSORGER_ROLLEN.filter(leer);
     if (!rollen.length) return;
-    const { anfrage, fehlt } = versorgerAnfrage(protokollDaten(data, projectId).bauort);
+    const { anfrage, fehlt } = versorgerAnfrage(bauort);
     if (!anfrage) return rollen.forEach((r) => offen(r, fehlt ?? "Bauort unvollständig."));
     try {
       const res = await repo.versorgerSuchen(anfrage);
@@ -120,7 +150,7 @@ export async function seite1Ermitteln(repo: Repo, data: Dataset, projectId: stri
   // --- Schornsteinfeger ---------------------------------------------------------------------------------
   async function schornsteinfeger() {
     if (!leer("schornsteinfeger")) return;
-    const { anfrage, fehlt } = bauadresseFuerSuche({ siteStreet: contact?.siteStreet, sitePostalCode: contact?.sitePostalCode, buildingAddress: contact?.buildingAddress, location: project!.location });
+    const { anfrage, fehlt } = bauadresseFuerSuche({ siteStreet: contact?.siteStreet, sitePostalCode, buildingAddress: contact?.buildingAddress, location: project!.location });
     if (!anfrage) return offen("schornsteinfeger", fehlt.map((f) => f.text).join(" "));
     try {
       const res = await repo.schornsteinfegerSuchen(anfrage);
@@ -135,7 +165,12 @@ export async function seite1Ermitteln(repo: Repo, data: Dataset, projectId: stri
     }
   }
 
-  await Promise.all([standort(), versorger(), schornsteinfeger()]);
+  // Ohne PLZ zuerst die Standortanalyse (sie kann die PLZ liefern), sonst alle drei zugleich
+  if (plzFehlt) {
+    await standort();
+    if (!ergebnis.bauortPlz) ergebnis.offen.unshift("PLZ des Bauorts: nicht eindeutig ermittelt. Bitte in der Übersicht bei „Projektdaten“ über den Stift den Bauort als „PLZ Ort“ eintragen; ohne PLZ starten die Suchen nach Versorgern und Schornsteinfeger nicht.");
+    await Promise.all([versorger(), schornsteinfeger()]);
+  } else await Promise.all([standort(), versorger(), schornsteinfeger()]);
   // Die Härte liegt bei den Standortangaben: zu den neuen oder den schon übernommenen Werten dazu
   const h = haerte as StandortWert | null;
   if (h) {
@@ -146,4 +181,4 @@ export async function seite1Ermitteln(repo: Repo, data: Dataset, projectId: stri
 }
 
 /** Ist im Ergebnis etwas zu speichern? */
-export const seite1Neu = (e: Seite1Ergebnis) => Object.keys(e.parties).length > 0 || !!e.standort;
+export const seite1Neu = (e: Seite1Ergebnis) => Object.keys(e.parties).length > 0 || !!e.standort || !!e.bauortPlz;

@@ -296,6 +296,10 @@ describe("Protokolldaten aus dem Projekt", () => {
     expect([b.strasse, b.plzOrt, b.flurstueck]).toEqual(["Am Hölzle 12", "89134 Blaustein", "1234/5"]);
     // nicht aufteilbar: unverändert als Straße/Baugebiet
     expect(protokollDaten(dataset({ bauherr: { buildingAddress: "Baugebiet Kühäcker, Flst. 412/3" } }), "p1").bauort.strasse).toBe("Baugebiet Kühäcker, Flst. 412/3");
+    // nur die PLZ getrennt eingetragen (nachträglich ermittelt): Die Straße kommt weiter aus der Bauadresse, ohne den Ort am Ende
+    const c = protokollDaten(dataset({ bauherr: { buildingAddress: "Am Hölzle 12, Blaustein", sitePostalCode: "89134" } }), "p1").bauort;
+    expect([c.strasse, c.plzOrt]).toEqual(["Am Hölzle 12", "89134 Blaustein"]);
+    expect(protokollDaten(dataset({ bauherr: { buildingAddress: "Baugebiet Kühäcker, Flst. 412/3", sitePostalCode: "89134" } }), "p1").bauort.strasse).toBe("Baugebiet Kühäcker, Flst. 412/3");
   });
   it("Beteiligte: getrennte Felder, sonst Telefon und E-Mail aus der alten Kontaktzeile; fehlende Rollen leer", () => {
     const d = protokollDaten(

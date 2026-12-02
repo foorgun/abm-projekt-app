@@ -1320,7 +1320,10 @@ function NewProjectDialog({ onClose, draftId, request }: { onClose: () => void; 
             </Field>
           </div>
 
-          <div className="dialog-row">
+          <div className="dialog-row dialog-row-plz">
+            <Field label="Bauort PLZ" htmlFor="np-splz" hint="Fürs Planungsprotokoll nötig.">
+              <Input id="np-splz" value={v.bauherr?.sitePostalCode ?? ""} onChange={(e) => setContact({ sitePostalCode: e.target.value || null })} placeholder="89073" inputMode="numeric" maxLength={5} autoComplete="off" />
+            </Field>
             <Field label="Bauort" htmlFor="np-ort">
               <Input id="np-ort" value={v.location ?? ""} onChange={(e) => set({ location: e.target.value || null })} placeholder="z. B. Ulm" />
               <Src k="location" />
@@ -1417,19 +1420,14 @@ function NewProjectDialog({ onClose, draftId, request }: { onClose: () => void; 
                   <Input id="np-sstreet" value={v.bauherr?.siteStreet ?? ""} onChange={(e) => setContact({ siteStreet: e.target.value || null })} autoComplete="off" />
                   <Src k="buildingAddress" />
                 </Field>
-                <Field label="Bauort PLZ" htmlFor="np-splz">
-                  <Input id="np-splz" value={v.bauherr?.sitePostalCode ?? ""} onChange={(e) => setContact({ sitePostalCode: e.target.value || null })} inputMode="numeric" autoComplete="off" />
-                </Field>
-              </div>
-              <div className="dialog-row">
                 <Field label="Bauort Ort" htmlFor="np-scity">
                   <Input id="np-scity" value={v.bauherr?.siteCity ?? ""} onChange={(e) => setContact({ siteCity: e.target.value || null })} placeholder={v.location ?? ""} autoComplete="off" />
                 </Field>
+              </div>
+              <div className="dialog-row">
                 <Field label="Ortsteil/Gemeindeteil" htmlFor="np-sdistrict">
                   <Input id="np-sdistrict" value={v.bauherr?.siteDistrict ?? ""} onChange={(e) => setContact({ siteDistrict: e.target.value || null })} autoComplete="off" />
                 </Field>
-              </div>
-              <div className="dialog-row">
                 <Field label="Bundesland" htmlFor="np-sstate">
                   <Input id="np-sstate" value={v.bauherr?.siteState ?? ""} onChange={(e) => setContact({ siteState: e.target.value || null })} list="np-laender" placeholder="z. B. Baden-Württemberg" autoComplete="off" />
                   <datalist id="np-laender">
@@ -1437,6 +1435,8 @@ function NewProjectDialog({ onClose, draftId, request }: { onClose: () => void; 
                     <option value="Bayern" />
                   </datalist>
                 </Field>
+              </div>
+              <div className="dialog-row">
                 <Field label="Flur" htmlFor="np-flur">
                   <Input id="np-flur" value={v.flur ?? ""} onChange={(e) => set({ flur: e.target.value || null })} autoComplete="off" />
                   <Src k="flur" />

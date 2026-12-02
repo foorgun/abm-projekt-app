@@ -21,6 +21,7 @@ import {
   parseProjektId,
   pegelLesen,
   photonLesen,
+  plzAusTreffern,
   radonvorsorgegebiet,
   schneelastZone,
   strasseTeilen,
@@ -614,6 +615,43 @@ describe("Analyse", () => {
   it("Treffer in einem fremden Ort wird nicht genommen", async () => {
     const { d } = aufbau((u) => (u.includes("photon") ? photon({ housenumber: "8", street: "Marienplatz", city: "Passau", postcode: "94032" }, 48.57, 13.46) : antworten(u)));
     expect(await analysieren(ANFRAGE, d)).toMatchObject({ ok: false, code: "adresse_nicht_gefunden" });
+  });
+
+  it("PLZ fehlt am Projekt: bei gefundener Hausnummer liefert die Analyse sie; steht sie am Projekt, bleibt das Feld null", async () => {
+    const ohne = { ...ANFRAGE, plz: null };
+    expect((await ergebnis(ohne, aufbau().d)).r.plz).toBe("80331");
+    expect((await ergebnis(ANFRAGE, aufbau().d)).r.plz).toBeNull();
+  });
+
+  it("PLZ nur auf Straßenebene: übernommen, wenn alle Treffer der Straße dieselbe nennen; bei mehreren oder nur dem Ort nicht", async () => {
+    const t = (plz: string | null, strasse = "Marienplatz", hausnummer: string | null = null) => ({ lat: 48, lon: 11, hausnummer, strasse, plz, ort: "München", land: "DE", bundesland: "Bayern" });
+    expect(plzAusTreffern("haus", t("80331", "Marienplatz", "8"), [])).toBe("80331");
+    expect(plzAusTreffern("strasse", t("80331"), [t("80331"), t("80331")])).toBe("80331");
+    expect(plzAusTreffern("strasse", t("80331"), [t("80331"), t("80333")])).toBeNull();
+    // ein Treffer ohne PLZ: nicht eindeutig
+    expect(plzAusTreffern("strasse", t("80331"), [t("80331"), t(null)])).toBeNull();
+    expect(plzAusTreffern("ort", t("80331"), [])).toBeNull();
+    expect(plzAusTreffern("haus", t("8033"), [])).toBeNull();
+    // im Ablauf: Hausnummer nicht gefunden, die Straße hat eine PLZ
+    const { d } = aufbau((u) => (u.includes("photon") ? photon({ housenumber: "50", street: "Marienplatz" }) : antworten(u)));
+    const { r } = await ergebnis({ ...ANFRAGE, plz: null }, d);
+    expect([r.genauigkeit, r.plz]).toEqual(["strasse", "80331"]);
+  });
+
+  it("Zwischenspeicher: ein alter Eintrag ohne PLZ-Feld wird neu gesucht, wenn am Projekt keine PLZ steht", async () => {
+    const ohne = { ...ANFRAGE, plz: null };
+    const { d, cache, hol } = aufbau();
+    await ergebnis(ohne, d);
+    const key = adressSchluessel(ohne);
+    const { plz: _plz, ...alt } = cache.get(key)!.wert as Record<string, unknown>;
+    cache.set(key, { ...cache.get(key)!, wert: alt });
+    hol.mockClear();
+    expect((await ergebnis(ohne, d)).r.plz).toBe("80331");
+    expect(hol.mock.calls.some((c) => c[0].includes("photon"))).toBe(true);
+    // danach aus dem Zwischenspeicher
+    hol.mockClear();
+    expect((await ergebnis(ohne, d)).r.plz).toBe("80331");
+    expect(hol.mock.calls.some((c) => c[0].includes("photon"))).toBe(false);
   });
 
   it("Gemeinde nicht im Verzeichnis: Zonen und Radon nicht ermittelbar, Karten trotzdem", async () => {
