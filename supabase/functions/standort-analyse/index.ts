@@ -1,10 +1,10 @@
 // Edge Function standort-analyse: ermittelt zur Bauadresse eines Projekts die Standortangaben fürs Planungsprotokoll
-// (Schneelast, Erdbeben, Höhe, Radon, Wasserschutz, Hochwasser, Lärm). Aufruf mit { projectId }. Es werden nur Vorschläge
+// (Schneelast, Erdbeben, Höhe, Radon, Wasserschutz, Hochwasser, Lärm, Küstenentfernung). Aufruf mit { projectId }. Es werden nur Vorschläge
 // zurückgegeben; übernommen wird in der App (Tabelle standort_angaben). Ablauf und Zuordnung: logic.ts, Quellen: docs/standort-analyse.md.
 //
 // Schonung der Quellen: Cache in standort_cache (Frist je Thema), Fehler werden nie gespeichert. Höchstens 20 Analysen mit
 // Abfragen je Person und Tag (standort_abrufe), Timeout 12 s, kein zweiter Versuch. Adresssuche über Photon (Nominatim sperrt die
-// Server von Supabase, Stand 01.11.2026). An die Dienste gehen nur Adresse bzw. Koordinaten, keine Namen, keine Projektdaten.
+// Server von Supabase, Stand 01.11.2026). An die Dienste gehen nur Adresse bzw. Koordinaten (ans GFZ nur der Ortsname), keine Namen, keine Projektdaten.
 // Aufrufen darf nur, wer angemeldet ist und in user_roles die Rolle admin oder mitarbeiter hat.
 
 import { createClient } from "npm:@supabase/supabase-js@2";

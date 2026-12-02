@@ -2,10 +2,12 @@
 // supabase/functions/versorger-suche/logic.ts (ohne Importe, damit die Edge Function dieselbe Datei nutzt). Hier: Anfrage
 // aus den Protokolldaten, Übernahme ins Formular, Links zum Gegenprüfen beim Strom, Demo-Antwort.
 
-import type { Anfrage, Antwort, Vorschlag, VersorgerRolle } from "../../../supabase/functions/versorger-suche/logic";
+import { HAERTE_TEXT, type Anfrage, type Antwort, type Haerte, type HaerteBereich, type Vorschlag, type VersorgerRolle } from "../../../supabase/functions/versorger-suche/logic";
+import type { StandortWert } from "../types";
 import type { ProtokollDaten } from "./daten";
 
-export { antwortLesen, cacheSchluessel, speichern, frage, kostenEur, parseAnfrage, ROLLE_TEXT, VERSORGER_ROLLEN } from "../../../supabase/functions/versorger-suche/logic";
+export { antwortLesen, cacheAktuell, cacheSchluessel, haerteBereich, haerteLesen, HAERTE_BEREICHE, HAERTE_GRENZEN_DH, HAERTE_TEXT, speichern, frage, kostenEur, parseAnfrage, ROLLE_TEXT, VERSORGER_ROLLEN } from "../../../supabase/functions/versorger-suche/logic";
+export type { Haerte, HaerteBereich } from "../../../supabase/functions/versorger-suche/logic";
 export type { Anfrage as VersorgerAnfrage, Antwort as VersorgerAntwort, Fehler as VersorgerFehler, Sicherheit, Vorschlag, VersorgerRolle } from "../../../supabase/functions/versorger-suche/logic";
 
 /**
@@ -29,6 +31,26 @@ export const STROM_PRUEFEN = [
   { label: "VNBdigital", url: "https://www.vnbdigital.de/" },
 ] as const;
 
+/** Schlüssel der Wasserhärte in den Standortangaben (Tabelle standort_angaben): Von dort kommt das Kreuz ins PDF. */
+export const HAERTE_THEMA = "wasserhaerte";
+export const HAERTE_LABEL = "Wasserhärtebereich";
+
+const dhText = (n: number) => String(n).replace(".", ",");
+/** „14,2 °dH“ bzw. „12 bis 16 °dH“; ohne Zahl leer. */
+export const haerteDh = (h: Haerte): string => (h.dhVon === null || h.dhBis === null ? "" : h.dhVon === h.dhBis ? `${dhText(h.dhVon)} °dH` : `${dhText(h.dhVon)} bis ${dhText(h.dhBis)} °dH`);
+
+/** Wasserhärte als übernommene Standortangabe. `bereich` ist die Auswahl im Formular; weicht sie vom Vorschlag ab, gilt sie als von Hand geändert. */
+export function haerteWert(bereich: HaerteBereich, h: Haerte | null | undefined, abgerufenAm: string | null): StandortWert {
+  const dh = h ? haerteDh(h) : "";
+  return {
+    wert: bereich,
+    anzeige: `${HAERTE_TEXT[bereich]}${dh ? ` (${dh})` : ""}`,
+    quelle: h ? (h.quelle ?? "KI-Websuche beim Wasserversorger") : null,
+    abgerufenAm: h ? abgerufenAm : null,
+    geaendert: !h || h.bereich !== bereich,
+  };
+}
+
 export const QUELLE_HINWEIS_VERSORGER = "Vorschlag einer KI-Websuche auf offiziellen Seiten. Bitte prüfen, bevor du übernimmst.";
 
 /** Feste Beispielantwort im Demo-Modus (erfundene Daten, keine echte Suche). */
@@ -46,7 +68,7 @@ export function demoVersorger(a: Anfrage): Antwort {
   });
   const vorschlaege: Partial<Record<VersorgerRolle, Vorschlag>> = {
     bauamt: v(`Stadt ${ort}, Bauordnungsamt (Demo)`, { sicherheit: "hoch", email: "bauordnung@demo.example" }),
-    wasser: v(`Stadtwerke ${ort} (Demo)`),
+    wasser: v(`Stadtwerke ${ort} (Demo)`, { haerte: { dhVon: 15.2, dhBis: 15.2, bereich: "hart", sicher: true, quelle: "https://example.org/demo", hinweis: "Demo-Wert, keine echte Suche." } }),
     abwasser: v(`Stadt ${ort}, Tiefbauamt (Demo)`),
     strom: v("Netzgesellschaft Demo GmbH", { anschrift: "Netzweg 5, 70000 Musterstadt", sicherheit: "niedrig" }),
   };

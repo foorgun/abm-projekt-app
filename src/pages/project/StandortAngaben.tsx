@@ -5,6 +5,7 @@ import { useToast } from "../../components/Toast";
 import { Button, Card, CardBody, CardHead, Input, Pill, Select } from "../../components/ui";
 import { formatDate } from "../../lib/format";
 import { AUSWAHL, gemeindeAusVerwaltung, THEMA_LABEL, THEMEN, uebernahme, zeilenAus, type Ergebnis, type StandortAntwort, type StandortFehler, type Thema, type Zeile } from "../../lib/planungsprotokoll/standort";
+import { HAERTE_LABEL, HAERTE_THEMA } from "../../lib/planungsprotokoll/versorger";
 import { ankreuzWerte } from "../../lib/planungsprotokoll/zuordnung";
 import { useData } from "../../lib/store";
 import type { Dataset, Project, ProtokollVorlage } from "../../lib/types";
@@ -62,7 +63,8 @@ export function StandortAngaben({ project, data, vorlage }: { project: Project; 
 
   // Einmal je Projekt und Aufruf des Reiters, nur solange nichts übernommen ist
   const automatisch = useRef<string | null>(null);
-  const nichtsUebernommen = !gespeichert || Object.keys(gespeichert.angaben).length === 0;
+  // Die Wasserhärte kommt aus der Versorgersuche und zählt hier nicht: Sie soll die Ermittlung nicht verhindern
+  const nichtsUebernommen = !gespeichert || !THEMEN.some((t) => gespeichert.angaben[t]);
   useEffect(() => {
     if (automatisch.current === project.id || !nichtsUebernommen) return;
     automatisch.current = project.id;
@@ -76,7 +78,7 @@ export function StandortAngaben({ project, data, vorlage }: { project: Project; 
   const gemeindeMit = !!verwaltung && mitGemeinde;
   const anzahl = anzahlWerte + (gemeindeMit ? 1 : 0);
   const angaben = gespeichert?.angaben ?? {};
-  const uebernommen = THEMEN.filter((t) => angaben[t]);
+  const uebernommen: { t: string; label: string }[] = [...THEMEN.map((t) => ({ t, label: THEMA_LABEL[t] })), { t: HAERTE_THEMA, label: HAERTE_LABEL }].filter((x) => angaben[x.t]);
   const { kreuze, offen } = vorlage ? ankreuzWerte(vorlage, angaben) : { kreuze: [], offen: [] };
 
   return (
@@ -109,7 +111,7 @@ export function StandortAngaben({ project, data, vorlage }: { project: Project; 
             <>
               <p className="field-hint" role="status">
                 Standort: <strong>{antwort.adresse}</strong> ({antwort.bundesland}
-                {antwort.gemeinde ? `, Gemeinde ${antwort.gemeinde}` : ""}). {antwort.genauigkeit === "haus" ? "Auf das Haus genau." : antwort.genauigkeit === "strasse" ? "Nur auf die Straße genau: Kartenwerte sind deshalb nicht angehakt." : "Nur auf den Ort genau: Kartenwerte sind nicht abgefragt."}
+                {antwort.gemeinde ? `, Gemeinde ${antwort.gemeinde}` : ""}). {antwort.genauigkeit === "haus" ? "Auf das Haus genau." : antwort.genauigkeit === "strasse" ? "Nur auf die Straße genau: Kartenwerte sind nur angehakt, wenn in der Umgebung überall dasselbe gilt." : "Nur auf den Ort genau: Kartenwerte sind nicht abgefragt."}
               </p>
               <ul className="pp-standort-liste">
                 {antwort.ergebnisse.map((e) => (
@@ -147,7 +149,7 @@ export function StandortAngaben({ project, data, vorlage }: { project: Project; 
                   Verwerfen
                 </Button>
               </div>
-              <p className="field-hint">Amtliche Übersichtsdaten ohne Gewähr, bitte prüfen. Adresssuche: © OpenStreetMap-Mitwirkende (ODbL), Photon. Gemeinden: Statistisches Bundesamt (Destatis), Anschriften der Verwaltungen: Statistische Ämter des Bundes und der Länder. Daten aus dem Umweltinformationssystem der LUBW, des Bayerischen Landesamts für Umwelt (www.lfu.bayern.de) und des HLNUG.</p>
+              <p className="field-hint">Amtliche Übersichtsdaten ohne Gewähr, bitte prüfen. Adresssuche: © OpenStreetMap-Mitwirkende (ODbL), Photon. Gemeinden: Statistisches Bundesamt (Destatis), Anschriften der Verwaltungen: Statistische Ämter des Bundes und der Länder. Erdbebenzone in Baden-Württemberg: GFZ Potsdam (informativ). Radon in der Bodenluft: Bundesamt für Strahlenschutz. Daten aus dem Umweltinformationssystem der LUBW, des Bayerischen Landesamts für Umwelt (www.lfu.bayern.de) und des HLNUG.</p>
             </>
           )}
           {speicherFehler && (
@@ -160,9 +162,9 @@ export function StandortAngaben({ project, data, vorlage }: { project: Project; 
             <div className="pp-standort-stand">
               <h4>Übernommen{gespeichert ? ` am ${datum(gespeichert.geaendertAm)}` : ""}</h4>
               <ul className="pp-standort-werte">
-                {uebernommen.map((t) => (
+                {uebernommen.map(({ t, label }) => (
                   <li key={t}>
-                    <span className="muted">{THEMA_LABEL[t]}:</span> <strong>{angaben[t].anzeige}</strong>{" "}
+                    <span className="muted">{label}:</span> <strong>{angaben[t].anzeige}</strong>{" "}
                     <span className="muted">
                       {[angaben[t].geaendert ? "von Hand geändert" : null, angaben[t].quelle, datum(angaben[t].abgerufenAm)].filter(Boolean).join(" · ")}
                     </span>

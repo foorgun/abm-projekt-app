@@ -10,6 +10,10 @@ import {
   featureInfoLesen,
   featureInfoUrl,
   gemeindeFinden,
+  gfzLesen,
+  gfzUrl,
+  GFZ_MAX_SEITEN,
+  radonKlasse,
   verwaltungZu,
   laermBwLesen,
   laermBwUrl,
@@ -226,6 +230,17 @@ describe("Radon und Wasserschutzzonen", () => {
   });
 
   it.each([
+    [0, "unter 20 kBq/m³"],
+    [19.9, "unter 20 kBq/m³"],
+    [20, "20 bis 40 kBq/m³"],
+    [30.9, "20 bis 40 kBq/m³"],
+    [56.1, "40 bis 60 kBq/m³"],
+    [100, "100 bis 150 kBq/m³"],
+    [150, "über 150 kBq/m³"],
+    [412, "über 150 kBq/m³"],
+  ])("Bodenluft %s kBq/m³ → Klasse der BfS-Legende „%s“", (wert, klasse) => expect(radonKlasse(wert)).toBe(klasse));
+
+  it.each([
     ["Schutzzone IIIA", "3"],
     ["Zone III und IIIA", "3"],
     ["Schutzzone II", "2"],
@@ -245,6 +260,12 @@ describe("Dienste lesen", () => {
     expect(featureInfoLesen(xml)).toEqual([{ Gebietsname: "Valley & Co", Status: "festgesetzt" }]);
     expect(featureInfoLesen(`<FeatureInfoResponse xmlns="x"></FeatureInfoResponse>`)).toEqual([]);
     expect(featureInfoLesen("<html><h1>Error occurred while processing request</h1></html>")).toBeNull();
+  });
+
+  it("Umkreisabfrage: größerer Ausschnitt mit 3 × 3 Pixeln, wieder das mittlere", () => {
+    const u = new URL(featureInfoUrl("https://example.org/wms", "0", 48.5, 10, "text/xml", true));
+    expect(u.searchParams.get("BBOX")).toBe("9.998500,48.498500,10.001500,48.501500");
+    expect([u.searchParams.get("WIDTH"), u.searchParams.get("HEIGHT"), u.searchParams.get("X"), u.searchParams.get("Y")]).toEqual(["3", "3", "1", "1"]);
   });
 
   it("Abfrage am Punkt: mittleres Pixel, Koordinaten in der richtigen Reihenfolge", () => {
@@ -272,6 +293,25 @@ describe("Dienste lesen", () => {
     expect(u.hostname).toBe("rips-gdi.lubw.baden-wuerttemberg.de");
     expect(u.searchParams.get("geometry")).toBe("9.99,48.4");
     expect(u.searchParams.get("inSR")).toBe("4326");
+  });
+
+  it("GFZ-Ortsabfrage: Ort mit Zone, ohne Zone, Liste, nichts gefunden und Fehlerseite sind verschieden", () => {
+    expect(gfzLesen(gfzOrt("Musterstadt", "72000", "Baden-Württemberg", "3", 48.21, 9.02))).toEqual({
+      art: "ort", ort: { name: "Musterstadt", plz: "72000", land: "Baden-Württemberg", lat: 48.21, lon: 9.02 }, zone: "3", untergrund: "R",
+    });
+    expect(gfzLesen(gfzOrt("Musterstadt", "72000", "Baden-Württemberg", "Keine", 48.8, 9.79))).toMatchObject({ art: "ort", zone: "keine", untergrund: null });
+    expect(gfzLesen(gfzListe([["Ulm, Universitätsstadt", "Baden-Württemberg", "89073", 48.39, 9.98], ["Ulm", "Hessen", "35753", 50.58, 8.3]], 20))).toEqual({
+      art: "liste", weiter: 20,
+      orte: [{ name: "Ulm, Universitätsstadt", land: "Baden-Württemberg", plz: "89073", lat: 48.39, lon: 9.98 }, { name: "Ulm", land: "Hessen", plz: "35753", lat: 50.58, lon: 8.3 }],
+    });
+    // letzte Seite: nur der Link zurück
+    expect(gfzLesen(gfzListe([["Ulm", "Hessen", "35753", 50.58, 8.3]]))).toMatchObject({ art: "liste", weiter: null });
+    expect(gfzLesen(GFZ_LEER)).toEqual({ art: "leer" });
+    expect(gfzLesen("<html>Wartung</html>")).toBeNull();
+    // unbekannter Zonenwert wird nicht gedeutet
+    expect(gfzLesen(gfzOrt("Musterstadt", "72000", "Baden-Württemberg", "4", 48.21, 9.02))).toBeNull();
+    expect(gfzUrl("Schwäbisch Gmünd")).toBe("https://ebz.gfz-potsdam.de/index_ug_cms.php?ortsname=Schw%C3%A4bisch+Gm%C3%BCnd");
+    expect(gfzUrl("Ulm", "89073")).toContain("plz=89073&ExactMatch=1");
   });
 
   it("Photon: Felder lesen, Unlesbares ist kein leeres Ergebnis", () => {
@@ -347,6 +387,72 @@ const LEER = `<FeatureInfoResponse xmlns="x"></FeatureInfoResponse>`;
 const photon = (p: Record<string, string>, lat = 48.137, lon = 11.575) => JSON.stringify({ features: [{ geometry: { coordinates: [lon, lat] }, properties: { countrycode: "DE", state: "Bayern", city: "München", postcode: "80331", ...p } }] });
 const ANTWORT_SUCHE = photon({ housenumber: "8", street: "Marienplatz" });
 
+// Seiten der GFZ-Ortsabfrage (Aufbau wie am 28.11.2026 abgerufen, gekürzt)
+const gfzRahmen = (inhalt: string) => `<body class="ebz-page">\n<main class="ebz-container" id="abfrage">\n<h1 class="ebz-heading">Abfrage zur Zuordnung von Orten zu Erdbebenzonen</h1>\n${inhalt}\n</main></body>`;
+const gfzOrt = (name: string, plz: string, land: string, zone: string, lat: number, lon: number) =>
+  gfzRahmen(`
+    <h2 class="ebz-place">${name}</h2>
+
+    <div class="ebz-meta">
+        PLZ ${plz} &middot;
+        ${land}    </div>
+        <div class="ebz-classification">
+            <div class="ebz-classification-item">
+                <span class="ebz-label">Erdbebenzone</span>
+                <span class="ebz-value">${zone}</span>
+            </div>${
+              zone === "Keine"
+                ? ""
+                : `
+            <div class="ebz-classification-item">
+                <span class="ebz-label">Untergrundklasse</span>
+                <span class="ebz-value">
+                    R                </span>
+            </div>`
+            }
+        </div>
+    <div class="ebz-coordinates">
+        <span class="ebz-label">Koordinaten der Ortsmitte</span>
+        ${lat.toFixed(2)}°N,
+        ${lon.toFixed(2)}°E
+    </div>`);
+const gfzListe = (orte: [string, string, string, number, number][], weiter?: number) =>
+  gfzRahmen(`
+    <p><strong>Es wurden mehrere Orte gefunden, die Ihrer Suchanfrage entsprechen.</strong></p>
+    <div class="ebz-table-wrapper"><table class="ebz-results-table"><tbody>${orte
+      .map(
+        ([name, land, plz, lat, lon]) => `
+                <tr>
+                    <td>
+                        <a href="index_ug_cms.php?ortsname=${encodeURIComponent(name)}&amp;plz=${plz}&amp;ExactMatch=1#abfrage">
+                            ${name}                        </a>
+                    </td>
+
+                    <td>${land}</td>
+
+                    <td>${plz}</td>
+
+                    <td>
+                        ${lat.toFixed(2)}°N,
+                        ${lon.toFixed(2)}°E
+                    </td>
+                </tr>`,
+      )
+      .join("")}</tbody></table></div>
+    <nav class="ebz-pagination" aria-label="Ergebnisseiten">
+            <a href="index_ug_cms.php?ortsname=x&amp;plz=&amp;ExactMatch=0&amp;resultPage=0#abfrage">
+                &larr; Vorherige Ergebnisseite
+            </a>${
+              weiter
+                ? `
+            <a href="index_ug_cms.php?ortsname=x&amp;plz=&amp;ExactMatch=0&amp;resultPage=${weiter}#abfrage">
+                Nächste Ergebnisseite &rarr;
+            </a>`
+                : ""
+            }
+    </nav>`);
+const GFZ_LEER = gfzRahmen(`<p><strong>Es wurden keine Orte gefunden.</strong></p>`);
+
 function antworten(url: string): string {
   if (url.includes("photon.komoot")) return ANTWORT_SUCHE;
   if (url.includes("opentopodata")) return JSON.stringify({ status: "OK", results: [{ elevation: 519.4 }] });
@@ -388,7 +494,9 @@ describe("Analyse", () => {
     const { d } = aufbau();
     const { r, von } = await ergebnis(ANFRAGE, d);
     expect(r).toMatchObject({ gemeinde: "München", genauigkeit: "haus", bundesland: "BY" });
-    expect(r.ergebnisse.map((e) => e.thema)).toEqual(["schneelast", "erdbeben", "hoehe", "radon", "wasserschutz", "hochwasser", "laerm", "strom"]);
+    expect(r.ergebnisse.map((e) => e.thema)).toEqual(["schneelast", "erdbeben", "hoehe", "radon", "wasserschutz", "hochwasser", "laerm", "kueste", "strom"]);
+    expect(von("kueste")).toMatchObject({ status: "ermittelt", wert: "ueber30", anzeige: "Radius über 30 km", vorgewaehlt: true });
+    expect(von("radon").anzeige).toBe("Kein Radonvorsorgegebiet, Bodenluft 80 bis 100 kBq/m³");
     expect(von("schneelast")).toMatchObject({ status: "ermittelt", wert: "1a", abgerufenAm: JETZT.toISOString() });
     expect(von("schneelast").quelle).toMatch(/DIBt/);
     expect(von("erdbeben")).toMatchObject({ wert: "keine" });
@@ -526,29 +634,161 @@ describe("Analyse", () => {
     expect(hol.mock.calls.some((c) => c[0].includes("wasser/wsg"))).toBe(false);
   });
 
-  it("nur auf die Straße genau: Kartenwerte sind nicht vorausgewählt, Zonen schon", async () => {
-    const { d } = aufbau((u) => (u.includes("photon") ? photon({ housenumber: "50", street: "Marienplatz" }) : antworten(u)));
+  const STRASSE = photon({ housenumber: "50", street: "Marienplatz" });
+  const umkreis = (u: string) => u.includes("WIDTH=3&");
+  const WSG_ZONE = (zone: string) => `<FeatureInfoResponse xmlns="x"><FIELDS Gebietsname="Musterried" ZONE="${zone}"></FIELDS></FeatureInfoResponse>`;
+
+  it("nur auf die Straße genau: Kartenwerte sind nicht vorausgewählt, wenn die Umgebung etwas anderes zeigt; Zonen schon", async () => {
+    // am Punkt kein Gebiet, in der Umgebung schon; Hochwasser: Fläche in der Umgebung
+    const { d } = aufbau((u) => (u.includes("photon") ? STRASSE : umkreis(u) ? WSG : u.includes("wasser/wsg") ? LEER : antworten(u)));
     const { r, von } = await ergebnis(ANFRAGE, d);
     expect(r.genauigkeit).toBe("strasse");
-    expect(von("wasserschutz").vorgewaehlt).toBe(false);
+    expect(von("wasserschutz")).toMatchObject({ status: "ermittelt", wert: "keine", vorgewaehlt: false });
+    expect(von("wasserschutz").hinweis).toMatch(/nur auf die Straße genau/);
+    expect(von("wasserschutz").hinweis).not.toMatch(/Umgebung/);
+    expect(von("hochwasser").vorgewaehlt).toBe(false);
+    expect(von("hoehe").vorgewaehlt).toBe(false);
+    expect(von("laerm").vorgewaehlt).toBe(false);
     expect(von("schneelast").vorgewaehlt).toBe(true);
   });
 
-  const DORNSTADT: Anfrage = { land: "BW", strasse: "Rathausgasse 1", plz: "89160", ort: "Dornstadt", gemarkung: null };
-  const bw = (laerm: string) => (u: string) =>
-    u.includes("photon") ? photon({ housenumber: "1", street: "Rathausgasse", city: "Dornstadt", postcode: "89160", state: "Baden-Württemberg" }, 48.463, 9.961) : u.includes("Umgebungslaermkartierung") ? laerm : antworten(u);
+  it("nur auf die Straße genau, aber in der Umgebung überall derselbe Wert: Wasserschutz und Hochwasser sind vorausgewählt", async () => {
+    const { d, hol, cache } = aufbau((u) => (u.includes("photon") ? STRASSE : u.includes("wasser/wsg") ? LEER : antworten(u)));
+    const { von } = await ergebnis(ANFRAGE, d);
+    expect(von("wasserschutz")).toMatchObject({ wert: "keine", vorgewaehlt: true });
+    expect(von("wasserschutz").hinweis).toMatch(/nur auf die Straße genau\. In der Umgebung \(rund 150 m\) gilt überall derselbe Wert/);
+    expect(von("hochwasser")).toMatchObject({ wert: "nein", vorgewaehlt: true });
+    // Höhe und Lärm hängen am genauen Punkt
+    expect(von("hoehe").vorgewaehlt).toBe(false);
+    expect(von("laerm").vorgewaehlt).toBe(false);
+    expect(hol.mock.calls.filter(([u]) => umkreis(u)).length).toBe(2);
+    // aus dem Cache bleibt es dabei
+    const n = hol.mock.calls.length;
+    expect((await ergebnis(ANFRAGE, d)).von("wasserschutz").vorgewaehlt).toBe(true);
+    expect(hol.mock.calls.length).toBe(n);
+    expect([...cache.values()].find((x) => x.thema === "wasserschutz")!.wert).toMatchObject({ umkreisGleich: true });
+  });
 
-  it("BW: Erdbeben nicht ermittelbar mit Grund und Viewer, Lärm aus der LUBW-Karte", async () => {
-    const { d, cache } = aufbau(bw(JSON.stringify({ features: [{ attributes: { ART: "Lden", DB_LOW: 60, DB_HIGH: 65 } }] })));
+  it("Cache-Eintrag von vor der Umkreisprüfung: auf Straßenebene wird neu abgefragt (zählt zum Limit), auf das Haus genau nicht", async () => {
+    const { d, cache, hol, limit } = aufbau((u) => (u.includes("photon") ? STRASSE : u.includes("wasser/wsg") ? LEER : antworten(u)));
+    await ergebnis(ANFRAGE, d);
+    for (const x of cache.values()) if (x.thema === "wasserschutz" || x.thema === "hochwasser") delete (x.wert as { umkreisGleich?: boolean }).umkreisGleich;
+    const n = hol.mock.calls.length;
+    const { von } = await ergebnis(ANFRAGE, d);
+    expect(von("wasserschutz")).toMatchObject({ wert: "keine", vorgewaehlt: true });
+    expect(hol.mock.calls.slice(n).filter(([u]) => umkreis(u)).length).toBe(2);
+    expect(limit).toHaveBeenCalledTimes(2);
+    // geprüft und verschieden ("nein") ist ein gültiger Eintrag: keine neue Abfrage
+    for (const x of cache.values()) if (x.thema === "wasserschutz" || x.thema === "hochwasser") (x.wert as { umkreisGleich?: boolean }).umkreisGleich = false;
+    const m = hol.mock.calls.length;
+    expect((await ergebnis(ANFRAGE, d)).von("wasserschutz").vorgewaehlt).toBe(false);
+    expect(hol.mock.calls.length).toBe(m);
+  });
+
+  it("Umkreis beim Wasserschutz: dieselbe Zone ringsum zählt, eine zweite Zone in der Nähe nicht; im HQ100-Gebiet wird nie vorausgewählt", async () => {
+    const gleich = aufbau((u) => (u.includes("photon") ? STRASSE : u.includes("wasser/wsg") ? WSG_ZONE("Zone III und IIIA") : umkreis(u) ? LEER : antworten(u)));
+    expect((await ergebnis(ANFRAGE, gleich.d)).von("wasserschutz")).toMatchObject({ wert: "3", vorgewaehlt: true });
+    const grenze = aufbau((u) =>
+      u.includes("photon") ? STRASSE : u.includes("wasser/wsg") ? (umkreis(u) ? WSG_ZONE("Zone III und IIIA").replace("</FIELDS>", `</FIELDS><FIELDS Gebietsname="Musterried" ZONE="Zone II"></FIELDS>`) : WSG_ZONE("Zone III und IIIA")) : antworten(u),
+    );
+    expect((await ergebnis(ANFRAGE, grenze.d)).von("wasserschutz")).toMatchObject({ wert: "3", vorgewaehlt: false });
+    const hq = aufbau((u) => (u.includes("photon") ? STRASSE : u.includes("ueberschwemmungsgebiete") ? `<FeatureInfoResponse xmlns="x"><FIELDS GEWAESSER="Musterbach"></FIELDS></FeatureInfoResponse>` : antworten(u)));
+    expect((await ergebnis(ANFRAGE, hq.d)).von("hochwasser")).toMatchObject({ wert: "ja", vorgewaehlt: false });
+  });
+
+  it("Umkreisabfrage fällt aus: der Wert am Punkt bleibt, nur nicht vorausgewählt; auf das Haus genau gibt es keine Umkreisabfrage", async () => {
+    const { d } = aufbau((u) => {
+      if (u.includes("photon")) return STRASSE;
+      if (umkreis(u)) throw new Error("HTTP 500");
+      return u.includes("wasser/wsg") ? LEER : antworten(u);
+    });
+    expect((await ergebnis(ANFRAGE, d)).von("wasserschutz")).toMatchObject({ status: "ermittelt", wert: "keine", vorgewaehlt: false });
+    const haus = aufbau();
+    await ergebnis(ANFRAGE, haus.d);
+    expect(haus.hol.mock.calls.some(([u]) => umkreis(u))).toBe(false);
+  });
+
+  const DORNSTADT: Anfrage = { land: "BW", strasse: "Rathausgasse 1", plz: "89160", ort: "Dornstadt", gemarkung: null };
+  const bw = (laerm: string, gfz: (u: string) => string = () => gfzOrt("Dornstadt", "89160", "Baden-Württemberg", "0", 48.47, 9.94)) => (u: string) =>
+    u.includes("photon") ? photon({ housenumber: "1", street: "Rathausgasse", city: "Dornstadt", postcode: "89160", state: "Baden-Württemberg" }, 48.463, 9.961) : u.includes("Umgebungslaermkartierung") ? laerm : u.includes("gfz-potsdam") ? gfz(u) : antworten(u);
+  const OHNE_LAERM = '{"features":[]}';
+
+  it("BW: Erdbebenzone aus der Ortsabfrage des GFZ, Lärm aus der LUBW-Karte", async () => {
+    const { d, cache, hol } = aufbau(bw(JSON.stringify({ features: [{ attributes: { ART: "Lden", DB_LOW: 60, DB_HIGH: 65 } }] })));
     const { r, von } = await ergebnis(DORNSTADT, d);
     expect(von("schneelast").wert).toBe("1a");
-    expect(von("erdbeben")).toMatchObject({ status: "nicht_ermittelbar", viewer: expect.stringContaining("mlw.baden-wuerttemberg") });
+    expect(von("erdbeben")).toMatchObject({ status: "ermittelt", wert: "0", anzeige: "Zone 0", vorgewaehlt: true });
+    expect(von("erdbeben").quelle).toMatch(/GFZ/);
+    expect(von("erdbeben").hinweis).toMatch(/Ortsmitte von Dornstadt \(PLZ 89160\), Untergrundklasse R\. Informativ/);
     expect(von("laerm")).toMatchObject({ status: "ermittelt", anzeige: "Straße: LDEN 60 bis 65 dB(A)", vorgewaehlt: true });
     expect(von("laerm").quelle).toMatch(/LUBW/);
     expect(von("laerm").hinweis).toMatch(/DIN 4109/);
-    expect([...cache.values()].some((x) => x.thema === "erdbeben")).toBe(false);
+    expect([...cache.values()].some((x) => x.thema === "erdbeben")).toBe(true);
     expect([...cache.values()].some((x) => x.thema === "laerm")).toBe(true);
     expect(r.verwaltung).toMatchObject({ name: expect.stringContaining("Dornstadt"), anschrift: expect.stringContaining("89160") });
+    // an das GFZ geht nur der Ortsname, keine Straße
+    const gfz = hol.mock.calls.map(([u]) => u).filter((u) => u.includes("gfz-potsdam"));
+    expect(gfz).toEqual([gfzUrl("Dornstadt")]);
+    expect(gfz[0]).not.toMatch(/Rathausgasse/);
+  });
+
+  it("BW Erdbeben: aus gleichnamigen Orten zählt der in Baden-Württemberg nahe am Standort, abgefragt mit PLZ", async () => {
+    const liste = gfzListe([
+      ["Dornstadt", "Bayern", "86732", 48.96, 10.6],
+      ["Dornstadt", "Baden-Württemberg", "89160", 48.47, 9.94],
+      ["Dornstadt-Tomerdingen", "Baden-Württemberg", "89160", 48.48, 9.91],
+    ]);
+    const { d, hol } = aufbau(bw(OHNE_LAERM, (u) => (u.includes("ExactMatch=1") ? gfzOrt("Dornstadt", "89160", "Baden-Württemberg", "Keine", 48.47, 9.94) : liste)));
+    const { von } = await ergebnis(DORNSTADT, d);
+    expect(von("erdbeben")).toMatchObject({ status: "ermittelt", wert: "keine", anzeige: "Keine Erdbebenzone" });
+    expect(hol.mock.calls.map(([u]) => u).filter((u) => u.includes("gfz-potsdam"))).toEqual([gfzUrl("Dornstadt"), gfzUrl("Dornstadt", "89160")]);
+  });
+
+  it("BW Erdbeben: Gemarkung und Ort werden vor der Gemeinde gesucht (nächste Ortsmitte)", async () => {
+    const { d, hol } = aufbau(bw(OHNE_LAERM, (u) => (u.includes("Tomerdingen") ? gfzOrt("Tomerdingen", "89160", "Baden-Württemberg", "1", 48.48, 9.91) : gfzOrt("Dornstadt", "89160", "Baden-Württemberg", "0", 48.47, 9.94))));
+    const { von } = await ergebnis({ ...DORNSTADT, gemarkung: "Tomerdingen" }, d);
+    expect(von("erdbeben")).toMatchObject({ wert: "1" });
+    expect(von("erdbeben").hinweis).toMatch(/Ortsmitte von Tomerdingen/);
+    expect(hol.mock.calls.map(([u]) => u).filter((u) => u.includes("gfz-potsdam"))).toEqual([gfzUrl("Tomerdingen")]);
+  });
+
+  it("BW Erdbeben: Ort in einem anderen Land oder zu weit weg zählt nicht; unbekannt ist kein Fehler und wird nicht gespeichert", async () => {
+    const fern = aufbau(bw(OHNE_LAERM, () => gfzOrt("Dornstadt", "86732", "Bayern", "0", 48.96, 10.6)));
+    expect((await ergebnis(DORNSTADT, fern.d)).von("erdbeben")).toMatchObject({ status: "nicht_ermittelbar", wert: null, viewer: expect.stringContaining("gfz.de") });
+    const weit = aufbau(bw(OHNE_LAERM, () => gfzOrt("Dornstadt", "79000", "Baden-Württemberg", "3", 47.6, 7.7)));
+    expect((await ergebnis(DORNSTADT, weit.d)).von("erdbeben").status).toBe("nicht_ermittelbar");
+    const { d, cache } = aufbau(bw(OHNE_LAERM, () => GFZ_LEER));
+    const e = (await ergebnis(DORNSTADT, d)).von("erdbeben");
+    expect(e.status).toBe("nicht_ermittelbar");
+    expect(e.grund).toMatch(/„Dornstadt“/);
+    expect([...cache.values()].some((x) => x.thema === "erdbeben")).toBe(false);
+  });
+
+  it("BW Erdbeben: lange Trefferlisten werden höchstens ein paar Seiten weit gelesen", async () => {
+    const fremd = gfzListe([["Dornstadt", "Bayern", "86732", 48.96, 10.6]], 20);
+    const { d, hol } = aufbau(bw(OHNE_LAERM, () => fremd));
+    expect((await ergebnis(DORNSTADT, d)).von("erdbeben").status).toBe("nicht_ermittelbar");
+    const gfz = hol.mock.calls.map(([u]) => u).filter((u) => u.includes("gfz-potsdam"));
+    expect(gfz).toHaveLength(GFZ_MAX_SEITEN);
+    expect(gfz[1]).toBe(gfzUrl("Dornstadt", undefined, 20));
+  });
+
+  it("BW Erdbeben: unlesbare Antwort oder Ausfall ist ein Fehler beim Thema, die übrigen Themen bleiben", async () => {
+    for (const gfz of [() => "<html>Wartung</html>", () => { throw new Error("HTTP 503"); }]) {
+      const { d, cache } = aufbau(bw(OHNE_LAERM, gfz));
+      const { von } = await ergebnis(DORNSTADT, d);
+      expect(von("erdbeben")).toMatchObject({ status: "fehler", wert: null, vorgewaehlt: false });
+      expect(von("schneelast").status).toBe("ermittelt");
+      expect([...cache.values()].some((x) => x.thema === "erdbeben")).toBe(false);
+    }
+  });
+
+  it("BW Erdbeben: zweite Analyse fragt das GFZ nicht erneut", async () => {
+    const { d, hol } = aufbau(bw(OHNE_LAERM));
+    await ergebnis(DORNSTADT, d);
+    const n = hol.mock.calls.length;
+    expect((await ergebnis(DORNSTADT, d)).von("erdbeben").wert).toBe("0");
+    expect(hol.mock.calls.length).toBe(n);
   });
 
   it("BW: Lärm ohne Fläche, höchste Stufe und Fehler des Dienstes", async () => {
@@ -637,6 +877,15 @@ describe("Kreuze im PDF", () => {
     const { kreuze } = ankreuzWerte("living-haus", { schneelast: w("1a"), erdbeben: w("keine"), wasserschutz: w("3") });
     expect(kreuze.map((k) => k.feld)).toEqual(["Kontrollkästchen 2.04", "Kontrollkästchen 2.11", "Kontrollkästchen 2.19"]);
     expect(ankreuzWerte("bien-zenker", { schneelast: w("2") }).kreuze).toEqual([{ feld: "Kontrollkästchen 2.05" }]);
+    expect(ankreuzWerte("living-haus", { kueste: w("ueber30") }).kreuze).toEqual([{ feld: "Kontrollkästchen 2.28" }]);
+    expect(ankreuzWerte("bien-zenker", { kueste: w("unter30") }).kreuze).toEqual([{ feld: "Kontrollkästchen 2.27" }]);
+    expect(ankreuzWerte("living-haus", { wasserhaerte: w("sehr_hart") }).kreuze).toEqual([{ feld: "Kontrollkästchen 8.04" }]);
+    expect(ankreuzWerte("bien-zenker", { wasserhaerte: w("weich") }).kreuze).toEqual([{ feld: "Kontrollkästchen 8.01" }]);
+    // Schwabenhaus kennt nur „hart“: sehr hart kreuzt dasselbe an
+    expect(ankreuzWerte("schwabenhaus", { wasserhaerte: w("sehr_hart") }).kreuze).toEqual([{ feld: "Trinkwasserbereich", widget: 2 }]);
+    expect(ankreuzWerte("schwabenhaus", { wasserhaerte: w("mittel") }).kreuze).toEqual([{ feld: "Trinkwasserbereich", widget: 1 }]);
+    // Schwabenhaus fragt die Küstenentfernung nicht ab: kein Kreuz, nichts zu vermerken
+    expect(ankreuzWerte("schwabenhaus", { kueste: w("ueber30", "Radius über 30 km") })).toEqual({ kreuze: [], offen: [] });
   });
 
   it("Schwabenhaus: Radio-Gruppen und Radon", () => {
@@ -669,7 +918,10 @@ describe("Kreuze im PDF", () => {
 
 // Das Feld-Inventar (docs/planungsprotokoll) stammt aus den echten Vorlagen: so prüft das auch die CI, wo die PDFs fehlen
 describe("Kreuze passen zum Feld-Inventar der Vorlagen", () => {
-  type Widget = { name: string; widget: number; seite: number; x: number; y: number; breite: number; hoehe: number; beschriftung: string | null };
+  type Widget = { name: string; widget: number; seite: number; x: number; y: number; breite: number; hoehe: number; beschriftung: string | null; exportwert: string | null };
+  // Die Härte-Felder heißen im Inventar alle „Härtebereich“; welche Zeile welcher Bereich ist, steht im Text der Vorlagen
+  // (von oben nach unten: weich, mittel, hart, bei FB-22 dazu sehr hart), bei Schwabenhaus zusätzlich im Exportwert.
+  const HAERTE_REIHE = ["weich", "mittel", "hart", "sehr_hart"];
   const inventar = (v: string): Widget[] => JSON.parse(readFileSync(`docs/planungsprotokoll/${v}.json`, "utf8")).felder;
   const gleicheBeschriftung: Record<string, string> = { gebiet: "Wasserschutzgebiet, Auflagen:", "1": "1", ja: "ja", nein: "nein" };
 
@@ -681,6 +933,11 @@ describe("Kreuze passen zum Feld-Inventar der Vorlagen", () => {
         const widgets = felder.filter((f) => f.name === ziel.feld);
         const w = widgets.find((x) => x.widget === ziel.widget! + 1)!;
         expect(w, `${thema}/${wert}`).toBeDefined();
+        if (thema === "wasserhaerte") {
+          expect(w.exportwert, wert).toBe(`TWB${wert === "sehr_hart" ? "hart" : wert}`);
+          expect(w.seite).toBe(9);
+          continue;
+        }
         const erwartet = thema === "wasserschutz" ? "Wasserschutzgebiet, Auflagen:" : (gleicheBeschriftung[wert] ?? wert);
         expect(w.beschriftung, `${thema}/${wert}`).toBe(erwartet);
         // Später gezeichnete Widgets derselben Gruppe an derselben Stelle würden das Kreuz überdecken
@@ -693,11 +950,19 @@ describe("Kreuze passen zum Feld-Inventar der Vorlagen", () => {
   for (const v of ["living-haus", "bien-zenker"] as const) {
     it(`${v}: jedes Kästchen trifft seine Beschriftung und Zeile`, () => {
       const felder = inventar(v);
-      const zeile: Record<string, string> = { schneelast: "Schneelastzone", erdbeben: "Erdbebenzone", wasserschutz: "Wasserschutzzone" };
+      const zeile: Record<string, string> = { schneelast: "Schneelastzone", erdbeben: "Erdbebenzone", wasserschutz: "Wasserschutzzone", kueste: "Entfernung zu Nord" };
+      const beschriftung: Record<string, string> = { unter30: "Radius < 30km", ueber30: "Radius > 30km" };
       for (const [thema, ziele] of Object.entries(ANKREUZ[v])) {
         for (const [wert, ziel] of Object.entries(ziele)) {
-          const w = felder.find((f) => f.name === ziel.feld) as Widget & { gruppe: string };
-          expect(w.beschriftung, `${thema}/${wert}`).toBe(wert);
+          const w = felder.find((f) => f.name === ziel.feld) as Widget & { gruppe: string; abschnitt: string };
+          if (thema === "wasserhaerte") {
+            const reihe = felder.filter((f) => /^Kontrollkästchen 8\.0[1-4]$/.test(f.name)).sort((a, b) => b.y - a.y);
+            expect(reihe.map((f) => f.beschriftung)).toEqual(["Härtebereich", "Härtebereich", "Härtebereich", "Härtebereich"]);
+            expect(reihe[HAERTE_REIHE.indexOf(wert)].name, wert).toBe(ziel.feld);
+            expect(w.abschnitt).toContain("Wasserhärtebereich");
+            continue;
+          }
+          expect(w.beschriftung, `${thema}/${wert}`).toBe(beschriftung[wert] ?? wert);
           expect(w.gruppe, `${thema}/${wert}`).toContain(zeile[thema]);
         }
       }
@@ -711,7 +976,7 @@ describe("Demo-Modus", () => {
     expect(demoStandort({ bundesland: "NW", siteCity: "Köln" })).toMatchObject({ ok: false, code: "bundesland_nicht_unterstuetzt" });
     expect(demoStandort({})).toMatchObject({ ok: false, code: "fehlende_angaben" });
     const r = demoStandort({ bundesland: "BW", siteStreet: "Musterweg 1", sitePostalCode: "89000", siteCity: "Musterstadt" });
-    expect(r.ok && r.ergebnisse).toHaveLength(8);
+    expect(r.ok && r.ergebnisse).toHaveLength(9);
     expect(r.ok && r.ergebnisse.find((x) => x.thema === "strom")?.status).toBe("nicht_ermittelbar");
     expect(f).not.toHaveBeenCalled();
     f.mockRestore();

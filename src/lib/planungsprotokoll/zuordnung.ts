@@ -133,6 +133,7 @@ export function feldwerte(vorlage: ProtokollVorlage, daten: ProtokollDaten): Rec
 // Schwabenhaus (Seite 3): Radio-Gruppen, in der Datei liegt jede Auswahl dreifach übereinander. `widget` zeigt auf die oberste, zuletzt
 // gezeichnete Lage: Ein Kreuz in einer unteren Lage wäre vom leeren Kästchen darüber verdeckt. Reihenfolge je Lage von links nach
 // rechts. Living Haus/Bien-Zenker (Seite 2): einzelne Kontrollkästchen.
+// Die Wasserhärte (Schwabenhaus Seite 9, FB-22 Seite 8) liegt ebenfalls in standort_angaben, kommt aber aus der Versorgersuche.
 // Bewusst ohne Ziel: Lärm (die Felder dort sind Lärmpegelbereiche nach DIN 4109, nicht die Lärmkartierung), Hochwasser (kein Feld
 // in den Vorlagen), Geländehöhe („Höhe über NN“ meint RFB/FFB des Gebäudes), Radon bei FB-22 (kein Feld) und das
 // Rich-Text-Feld der Wasserschutz-Auflagen.
@@ -150,6 +151,10 @@ const FB22_ANKREUZ: Record<string, Record<string, Ankreuz>> = {
   schneelast: { "1": kk("03"), "1a": kk("04"), "2": kk("05"), "2a": kk("06"), "3": kk("07") },
   erdbeben: { keine: kk("11"), "0": kk("12"), "1": kk("13"), "2": kk("14"), "3": kk("15") },
   wasserschutz: { keine: kk("16"), "1": kk("17"), "2": kk("18"), "3": kk("19") },
+  // Zeile „Entfernung zu Nord- und Ostsee“; Schwabenhaus fragt das nicht ab
+  kueste: { unter30: kk("27"), ueber30: kk("28") },
+  // Seite 8, „Wasserhärtebereich“: weich, mittel, hart, sehr hart (Wert aus der Versorgersuche, nicht aus der Standortanalyse)
+  wasserhaerte: { weich: { feld: "Kontrollkästchen 8.01" }, mittel: { feld: "Kontrollkästchen 8.02" }, hart: { feld: "Kontrollkästchen 8.03" }, sehr_hart: { feld: "Kontrollkästchen 8.04" } },
 };
 export const ANKREUZ: Record<ProtokollVorlage, Record<string, Record<string, Ankreuz>>> = {
   schwabenhaus: {
@@ -158,6 +163,8 @@ export const ANKREUZ: Record<ProtokollVorlage, Record<string, Record<string, Ank
     radon: { ja: sh("Radon", 4), nein: sh("Radon", 5) },
     // Ein einziger Kreis "Wasserschutzgebiet, Auflagen": angekreuzt, sobald das Grundstück in einem Gebiet liegt
     wasserschutz: { gebiet: sh("Wasserschutz", 2), "1": sh("Wasserschutz", 2), "2": sh("Wasserschutz", 2), "3": sh("Wasserschutz", 2) },
+    // Seite 9, „Härtebereich“: nur weich, mittel, hart (mehr als 14 °dH), hier ohne übereinanderliegende Lagen
+    wasserhaerte: { weich: sh("Trinkwasserbereich", 0), mittel: sh("Trinkwasserbereich", 1), hart: sh("Trinkwasserbereich", 2), sehr_hart: sh("Trinkwasserbereich", 2) },
   },
   "living-haus": FB22_ANKREUZ,
   "bien-zenker": FB22_ANKREUZ,

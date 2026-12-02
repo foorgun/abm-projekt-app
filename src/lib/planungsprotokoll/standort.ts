@@ -28,6 +28,7 @@ export const AUSWAHL: Partial<Record<Thema, { wert: string; text: string }[]>> =
     ...["1", "2", "3"].map((z) => ({ wert: z, text: `Wasserschutzgebiet, Zone ${["I", "II", "III"][Number(z) - 1]}` })),
   ],
   hochwasser: [{ wert: "ja", text: "Im HQ100-Gebiet" }, { wert: "nein", text: "Nicht im kartierten HQ100-Gebiet" }],
+  kueste: [{ wert: "unter30", text: "Radius unter 30 km" }, { wert: "ueber30", text: "Radius über 30 km" }],
 };
 
 export interface Zeile {
@@ -66,9 +67,10 @@ const DEMO_QUELLE = "Demo-Modus: erfundener Beispielwert";
 const DEMO_WERTE: Partial<Record<Thema, Pick<Ergebnis, "wert" | "anzeige" | "hinweis" | "vorgewaehlt">>> = {
   schneelast: { wert: "2", anzeige: "Zone 2", hinweis: null, vorgewaehlt: true },
   hoehe: { wert: "480 m", anzeige: "etwa 480 m ü. NN", hinweis: "Gelände-Übersichtswert, kein Vermesserwert.", vorgewaehlt: true },
-  radon: { wert: "nein", anzeige: "Kein Radonvorsorgegebiet", hinweis: null, vorgewaehlt: true },
+  radon: { wert: "nein", anzeige: "Kein Radonvorsorgegebiet, Bodenluft 20 bis 40 kBq/m³", hinweis: null, vorgewaehlt: true },
   wasserschutz: { wert: "gebiet", anzeige: "Wasserschutzgebiet Musterried", hinweis: "Die Quelle nennt keine Zone. Die genaue Zone bitte wählen.", vorgewaehlt: true },
   hochwasser: { wert: "nein", anzeige: "Nicht im kartierten HQ100-Gebiet", hinweis: null, vorgewaehlt: true },
+  kueste: { wert: "ueber30", anzeige: "Radius über 30 km", hinweis: null, vorgewaehlt: true },
   laerm: { wert: "Straße LDEN 58 dB(A), LNight 49 dB(A)", anzeige: "Straße: LDEN 58 dB(A), LNight 49 dB(A)", hinweis: "Kein Ersatz für den Lärmpegelbereich nach DIN 4109.", vorgewaehlt: false },
 };
 const DEMO_GRUND: Partial<Record<Thema, string>> = {

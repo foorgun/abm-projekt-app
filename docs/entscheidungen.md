@@ -820,6 +820,22 @@ Westnetz-Abfrage „Bin ich im Netzgebiet?“.
   KI auch den Stromnetzbetreiber; zum Gegenprüfen öffnen zwei Knöpfe Westnetz bzw. VNBdigital und kopieren die Bauadresse.
 - **Schwabenhaus:** Strom, Wasser und Abwasser stehen dort auf Seite 2 und werden mitbefüllt (siehe oben).
 
+### Wasserhärtebereich (Besprechung 28.11.2026)
+
+- **Quelle:** dieselbe KI-Websuche. Beim Wasserversorger fragt sie die Gesamthärte am Bauort mit ab (°dH, bei mehreren
+  Versorgungszonen die des Ortsteils, nur offizielle Seiten, mit Quelle). Eine amtliche Schnittstelle dafür gibt es nicht.
+- **Bereich aus den °dH**, nicht aus dem Wort auf der Seite. Grenzen wie in den Vorlagen (`HAERTE_GRENZEN_DH`): weich unter 8,4,
+  mittel bis 14, hart bis 21,3, darüber sehr hart. „Sehr hart“ kennt nur FB-22 (Seite 8, Kästchen 8.01 bis 8.04); Schwabenhaus
+  (Seite 9, Radio `Trinkwasserbereich`) kreuzt dann „hart“ an. Reicht eine Spanne über eine Grenze, bleibt der Bereich offen
+  und muss gewählt werden.
+- **Übernahme:** eigene Zeile im Vorschlag, der Bereich lässt sich ändern oder ohne Fund von Hand wählen. Vorgewählt nur mit
+  eindeutigem Bereich, wenn die Quelle den Wert für genau diesen Ort nennt (`sicher`, sonst Marke „unsicher“, z. B. nur der
+  Vorlieferant), und solange noch keine Härte gespeichert ist. Anders als die Rollen wird sie beim Übernehmen sofort
+  gespeichert, und zwar in `standort_angaben` unter `wasserhaerte` (keine neue Tabelle, keine Migration). Von dort kommt das
+  Kreuz ins PDF; die Karte „Standortangaben“ zeigt sie unter „Übernommen“.
+- **Zwischenspeicher:** Ergebnisse von vor dem 29.11.2026 kennen keine Härte und werden beim nächsten Aufruf neu gesucht
+  (einmalig eine bezahlte Suche je Ort). „Gesucht, nichts gefunden“ wird wie bisher 180 Tage gemerkt.
+
 ## Vertrag nachträglich auslesen, Keller/Bodenplatte bauseits
 
 Anlass: Der Vermesservertrag kommt oft erst, wenn das Projekt längst angelegt ist. Bisher ließ er sich nur in die

@@ -1,5 +1,5 @@
-// Edge Function versorger-suche: schlägt zum Bauort Genehmigungsbehörde (Bauamt), Wasserversorger, Abwasser und
-// Stromnetzbetreiber vor. Eine KI (Anthropic) recherchiert mit Websuche auf offiziellen Seiten. Der Mitarbeiter bestätigt
+// Edge Function versorger-suche: schlägt zum Bauort Genehmigungsbehörde (Bauamt), Wasserversorger samt Wasserhärte, Abwasser
+// und Stromnetzbetreiber vor. Eine KI (Anthropic) recherchiert mit Websuche auf offiziellen Seiten. Der Mitarbeiter bestätigt
 // immer; übernommen wird nur, was er anklickt (Planungsprotokoll, „Angaben für Seite 1“).
 //
 // Aufruf: { plz, ort, ortsteil?, bundesland? } → { ok, vorschlaege: { bauamt?, wasser?, abwasser?, strom? }, gespeichert, abgerufenAm }
@@ -14,6 +14,7 @@ import Anthropic from "npm:@anthropic-ai/sdk@0.133.0";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import {
   antwortLesen,
+  cacheAktuell,
   cacheGrenze,
   cacheSchluessel,
   DEFAULT_MODEL,
@@ -75,7 +76,8 @@ Deno.serve(async (req) => {
   try {
     // --- Zwischenspeicher ------------------------------------------------------------------------------
     const cached = await admin.from("versorger_suche").select("vorschlaege, abgerufen_am").eq("schluessel", schluessel).gte("abgerufen_am", cacheGrenze(now)).maybeSingle();
-    if (cached.data) return json({ ok: true, vorschlaege: cached.data.vorschlaege, gespeichert: true, abgerufenAm: cached.data.abgerufen_am } satisfies Antwort);
+    // Ergebnisse ohne Wasserhärte (vor dem 29.11.2026 gespeichert) werden neu gesucht und überschrieben
+    if (cached.data && cacheAktuell(cached.data.vorschlaege)) return json({ ok: true, vorschlaege: cached.data.vorschlaege, gespeichert: true, abgerufenAm: cached.data.abgerufen_am } satisfies Antwort);
 
     // --- Tageslimit: zählen und Platz belegen, bevor etwas an den KI-Dienst geht -------------------------
     const { count, error: countError } = await admin.from("versorger_abrufe").select("id", { count: "exact", head: true }).eq("user_id", userId).gte("at", tagesbeginn(now));

@@ -141,4 +141,80 @@ describe("PlanungsprotokollTab: Angaben für Seite 1", () => {
     expect((await partei("wasser"))?.name).toBe("Wasser schon da");
     expect(await partei("strom")).toBeUndefined();
   });
+
+  const haerte = async () => (await repo.load(ADMIN)).standortAngaben.find((x) => x.projectId === projectId)?.angaben.wasserhaerte;
+  const ortSetzen = () => repo.updateProject(projectId, { bauherr: { phone: null, email: null, address: null, buildingAddress: null, siteStreet: "Am Hölzle 12", sitePostalCode: "89134", siteCity: "Blaustein" }, parties: { bauamt: { name: "Bauamt schon da" }, wasser: { name: "Wasser schon da" }, abwasser: { name: "Abwasser schon da" }, strom: { name: "Strom schon da" } } });
+
+  // Das Speichern läuft nach dem Klick weiter: bis zum Ende in act warten
+  const uebernehmen = () =>
+    act(async () => {
+      knopf(/^Übernehmen$/).click();
+      await new Promise((r) => setTimeout(r, 20));
+    });
+
+  it("Wasserhärte aus der Versorgersuche: vorgewählt, beim Übernehmen sofort in den Standortangaben gespeichert, andere Werte dort bleiben", async () => {
+    await ortSetzen();
+    const schnee = { wert: "2", anzeige: "Zone 2", quelle: null, abgerufenAm: null, geaendert: false };
+    await repo.saveStandortAngaben(projectId, { schneelast: schnee });
+    await anzeigen();
+    await act(async () => knopf(/Behörden und Versorger ermitteln/).click());
+    await warten();
+    const box = host.querySelector('input[aria-label="Wasserhärtebereich übernehmen"]') as HTMLInputElement;
+    expect(box.checked).toBe(true);
+    expect((host.querySelector('select[aria-label="Härtebereich"]') as HTMLSelectElement).value).toBe("hart");
+    expect(host.textContent).toContain("15,2 °dH");
+    await uebernehmen();
+    expect(await haerte()).toMatchObject({ wert: "hart", anzeige: "hart (15,2 °dH)", geaendert: false });
+    expect((await repo.load(ADMIN)).standortAngaben.find((x) => x.projectId === projectId)?.angaben.schneelast).toEqual(schnee);
+    expect(host.textContent).toContain("Wasserhärtebereich „hart (15,2 °dH)“ ist gespeichert");
+    // die Rollen standen schon im Formular: nichts davon wurde überschrieben
+    expect((await partei("wasser"))?.name).toBe("Wasser schon da");
+  });
+
+  it("Wasserhärte: schon gespeichert ist sie nicht vorgewählt; von Hand geändert wird das vermerkt; nichts gefunden lässt sich von Hand wählen", async () => {
+    await ortSetzen();
+    await repo.saveStandortAngaben(projectId, { wasserhaerte: { wert: "mittel", anzeige: "mittel", quelle: null, abgerufenAm: null, geaendert: true } });
+    await anzeigen();
+    await act(async () => knopf(/Behörden und Versorger ermitteln/).click());
+    await warten();
+    const box = () => host.querySelector('input[aria-label="Wasserhärtebereich übernehmen"]') as HTMLInputElement;
+    const wahl = async (wert: string) => {
+      const el = host.querySelector('select[aria-label="Härtebereich"]') as HTMLSelectElement;
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")!.set!.call(el, wert);
+        el.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+    };
+    expect(box().checked).toBe(false);
+    expect(host.textContent).toContain("Gespeichert ist schon: mittel");
+    await wahl("sehr_hart");
+    expect(box().checked).toBe(true);
+    await uebernehmen();
+    expect(await haerte()).toMatchObject({ wert: "sehr_hart", anzeige: "sehr hart (15,2 °dH)", geaendert: true });
+
+    // Härte nur vom Vorlieferanten (unsicher): gezeigt, aber nicht vorgewählt
+    const roh = await repo.versorgerSuchen({ plz: "89134", ort: "Blaustein", ortsteil: null, bundesland: null });
+    if (!roh.ok) throw new Error("Demo-Suche");
+    await repo.saveStandortAngaben(projectId, {});
+    const suche = vi.spyOn(repo, "versorgerSuchen").mockResolvedValue({ ...roh, vorschlaege: { ...roh.vorschlaege, wasser: { ...roh.vorschlaege.wasser!, haerte: { ...roh.vorschlaege.wasser!.haerte!, sicher: false } } } });
+    await warten();
+    await act(async () => knopf(/Behörden und Versorger ermitteln/).click());
+    await warten();
+    expect(box().checked).toBe(false);
+    expect((host.querySelector('select[aria-label="Härtebereich"]') as HTMLSelectElement).value).toBe("hart");
+    expect(host.querySelector(".pp-versorger")?.textContent).toContain("unsicher");
+    suche.mockRestore();
+
+    // Suche ohne Härte: Zeile bleibt, nichts ist vorgewählt, Wahl von Hand geht
+    const demo = await repo.versorgerSuchen({ plz: "89134", ort: "Blaustein", ortsteil: null, bundesland: null });
+    if (!demo.ok) throw new Error("Demo-Suche");
+    vi.spyOn(repo, "versorgerSuchen").mockResolvedValue({ ...demo, vorschlaege: { ...demo.vorschlaege, wasser: { ...demo.vorschlaege.wasser!, haerte: null } } });
+    await act(async () => knopf(/Behörden und Versorger ermitteln/).click());
+    await warten();
+    expect(host.textContent).toContain("nichts gefunden, bitte von Hand wählen");
+    expect(box().disabled).toBe(true);
+    await wahl("weich");
+    await uebernehmen();
+    expect(await haerte()).toEqual({ wert: "weich", anzeige: "weich", quelle: null, abgerufenAm: null, geaendert: true });
+  });
 });
