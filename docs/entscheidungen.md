@@ -931,3 +931,20 @@ arbeiten. Der Weg über „E-Mail eingeben, Link per Mail, Passwort setzen“ sc
 - **Kein Sicherheitsmerkmal:** Das Kennzeichen steuert nur die Oberfläche; der Zugriffsschutz bleibt in der Datenbank (RLS).
 - **Später erweiterbar:** Kommt ein eigener SMTP-Absender (M365-Postfach oder z. B. Resend), kann „Passwort vergessen“
   per Mail ergänzt werden; die Weiterleitungsadresse ist in Supabase schon vorbereitet (docs/hosting-echtbetrieb.md).
+
+## Vermesser aus dem Projekt, Erzeugen mit einem Klick (02.12.2026)
+
+Anlass: In zwei erzeugten Protokollen stand beim Vermessungsbüro der Baugrundgutachter mit seiner Baugrund-Adresse.
+
+- **Vermesser:** im Protokoll der Eintrag aus dem Projekt (Vermesservertrag oder Handeingabe), ohne Eintrag leer. Damit ist
+  die Regel vom 11.11.2026 („immer Clayton“) für den Vermesser aufgehoben; die Besprechung vom 28.11.2026 nennt den
+  Vermesservertrag als Quelle. **Baugrundgutachter:** unverändert immer der Standard aus den Bürodaten.
+- **„Planungsprotokoll erzeugen“ sucht zuerst selbst:** Ist eine suchbare Rolle leer (Gemeinde, Bauamt, Wasser, Abwasser,
+  Strom, Schornsteinfeger) oder sind noch keine Standortangaben übernommen, läuft vor dem Erzeugen dieselbe Suche wie bei
+  „Seite 1 ausfüllen“. Das PDF entsteht aus dem frisch geladenen Stand.
+- **Nur einmal je Sitzung von selbst:** Bleibt etwas offen (unsicherer Treffer, nichts gefunden), sucht ein weiteres
+  Erzeugen nicht erneut, sonst kostete jeder Klick eine neue Websuche. Erneut suchen geht über „Seite 1 ausfüllen“.
+- **Wasserhärte mit der Suche übernehmen:** Nennt die Quelle die Härte für genau den Ort (`sicher`), speichert die Suche
+  sie bei den Standortangaben. Unsichere Werte und schon übernommene bleiben, wie sie sind. Eine Suche nur wegen der Härte
+  gibt es nicht (Kosten); dafür bleibt der Kasten „Behörden und Versorger ermitteln“.
+- **Nicht Teil davon:** Die Seiten ab Abschnitt 1 (Maße, Auflagen, Ja/Nein-Entscheidungen) füllt die App weiterhin nicht.

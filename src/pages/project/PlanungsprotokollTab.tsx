@@ -4,14 +4,14 @@ import { Link } from "react-router-dom";
 import { useToast } from "../../components/Toast";
 import { StandortAngaben } from "./StandortAngaben";
 import { VersorgerVorschlag } from "./VersorgerVorschlag";
-import { HAERTE_THEMA } from "../../lib/planungsprotokoll/versorger";
+import { HAERTE_LABEL, HAERTE_THEMA } from "../../lib/planungsprotokoll/versorger";
 import { VertragNachtraeglich } from "./VertragNachtraeglich";
 import { ClaytonAuftrag } from "./ClaytonAuftrag";
 import { Button, Card, CardBody, CardHead, DataTable, EmptyState, Field, Input, Pill, Select, type Column } from "../../components/ui";
 import { formatDate } from "../../lib/format";
 import { BAUSEITS, ERDBAU_UNBEKANNT, protokollDaten, splitAnschrift } from "../../lib/planungsprotokoll/daten";
 import { dateiSpeichern, protokollErzeugen } from "../../lib/planungsprotokoll/erzeugen";
-import { seite1Ermitteln, type Seite1Ergebnis } from "../../lib/planungsprotokoll/seite1";
+import { seite1Ermitteln, seite1Offen, type Seite1Ergebnis } from "../../lib/planungsprotokoll/seite1";
 import { bauadresseFuerSuche, kontaktAusDetails, QUELLE_HINWEIS, type Kandidat, type Passt, type SuchAntwort } from "../../lib/planungsprotokoll/schornsteinfeger";
 import { PROTOKOLL_ORDNER, VARIANTE_LABEL, VORLAGEN, VORLAGEN_LISTE, vorlageFuerFirma } from "../../lib/planungsprotokoll/vorlagen";
 import { feldStand, nochLeer } from "../../lib/planungsprotokoll/zuordnung";
@@ -74,7 +74,7 @@ export function PlanungsprotokollTab({ project, data, contact }: { project: Proj
       if (Object.keys(e.parties).length) {
         const res = await mutate((r) => r.updateProject(project.id, { parties: e.parties }));
         if (!res.ok) {
-          eingetragen = e.standort ? eingetragen.filter((x) => x.startsWith("Standortangaben")) : [];
+          eingetragen = e.standort ? eingetragen.filter(istStandortZeile) : [];
           offen.unshift(`Beteiligte nicht gespeichert: ${res.error}`);
         }
       }
@@ -82,7 +82,7 @@ export function PlanungsprotokollTab({ project, data, contact }: { project: Proj
         const standort = e.standort;
         const res = await mutate((r) => r.saveStandortAngaben(project.id, standort));
         if (!res.ok) {
-          eingetragen = eingetragen.filter((x) => !x.startsWith("Standortangaben"));
+          eingetragen = eingetragen.filter((x) => !istStandortZeile(x));
           offen.unshift(`Standortangaben nicht gespeichert: ${res.error}`);
         }
       }
@@ -106,12 +106,20 @@ export function PlanungsprotokollTab({ project, data, contact }: { project: Proj
   const stand = vorlage ? feldStand(vorlage, daten) : null;
   const leer = vorlage ? nochLeer(vorlage, daten) : [];
 
+  // Ein Klick: Fehlt noch etwas, das die Suche liefern kann, läuft sie zuerst (einmal je Sitzung, danach nur über den Knopf
+  // „Seite 1 ausfüllen“, damit ein nicht auffindbarer Versorger nicht bei jedem Erzeugen eine neue Websuche kostet).
   async function erzeugen(variante: ProtokollVariante) {
     if (!vorlage || busy) return;
     setBusy(variante);
     setFehler(null);
     try {
-      const datei = await protokollErzeugen(repo, data, project, vorlage, variante);
+      let stand = data;
+      if (!bericht && seite1Offen(data, project.id)) {
+        await ausfuellen();
+        // `data` aus diesem Aufruf ist der Stand vor der Suche: für das PDF frisch laden
+        stand = await repo.load(user);
+      }
+      const datei = await protokollErzeugen(repo, stand, project, vorlage, variante);
       const res = await mutate((r) => r.savePlanungsprotokoll({ projectId: project.id, vorlage, variante, fileName: datei.fileName, blob: datei.blob }));
       if (!res.ok) setFehler(res.error);
       else toast(variante === "flach" ? "Flache Fassung erzeugt" : "Planungsprotokoll erzeugt", "ok", `${datei.fileName} liegt im Ordner „${PROTOKOLL_ORDNER}“.`);
@@ -125,7 +133,7 @@ export function PlanungsprotokollTab({ project, data, contact }: { project: Proj
   return (
     <div className="stack">
       <Card>
-        <CardHead title="Planungsprotokoll" sub="Seite 1 wird aus den Projektdaten befüllt. Alles Weitere füllt ihr wie bisher im PDF aus." icon={<FileText size={16} />} />
+        <CardHead title="Planungsprotokoll" sub="Seite 1 und die Standort-Kreuze werden befüllt; fehlende Behörden und Versorger sucht „Planungsprotokoll erzeugen“ zuerst selbst. Alles Weitere füllt ihr wie bisher im PDF aus." icon={<FileText size={16} />} />
         <CardBody>
           <div className="pp-start">
             {auto ? (
@@ -164,13 +172,13 @@ export function PlanungsprotokollTab({ project, data, contact }: { project: Proj
             )}
             <div className="pp-actions">
               <Button icon={<Wand2 size={15} />} disabled={fuellt || !!busy} onClick={() => void ausfuellen()}>
-                {fuellt ? "Sucht … (bis zu einer Minute)" : "Seite 1 ausfüllen"}
+                {fuellt && !busy ? "Sucht … (bis zu einer Minute)" : "Seite 1 ausfüllen"}
               </Button>
               <Button variant="primary" icon={<FilePen size={15} />} disabled={!vorlage || !!busy || fuellt} onClick={() => void erzeugen("bearbeitbar")}>
-                {busy === "bearbeitbar" ? "Wird erzeugt …" : "Planungsprotokoll erzeugen"}
+                {busy === "bearbeitbar" ? (fuellt ? "Sucht … (bis zu einer Minute)" : "Wird erzeugt …") : "Planungsprotokoll erzeugen"}
               </Button>
               <Button icon={<FileCheck2 size={15} />} disabled={!vorlage || !!busy || fuellt} onClick={() => void erzeugen("flach")}>
-                {busy === "flach" ? "Wird erzeugt …" : "Flache Fassung erzeugen"}
+                {busy === "flach" ? (fuellt ? "Sucht … (bis zu einer Minute)" : "Wird erzeugt …") : "Flache Fassung erzeugen"}
               </Button>
             </div>
             {bericht && (
@@ -230,6 +238,9 @@ export function PlanungsprotokollTab({ project, data, contact }: { project: Proj
 }
 
 type Seite1Bericht = Pick<Seite1Ergebnis, "eingetragen" | "offen"> & { am: string };
+
+/** Zeilen des Berichts, die mit den Standortangaben gespeichert werden (auch die Wasserhärte). */
+const istStandortZeile = (x: string) => x.startsWith("Standortangaben") || x.startsWith(HAERTE_LABEL);
 
 function berichtLesen(key: string): Seite1Bericht | null {
   try {
@@ -380,9 +391,9 @@ function AngabenForm({ project, data, contact }: { project: Project; data: Datas
   }
 
   const filled = (r: PartyRole) => parties.find((p) => p.role === r);
-  // Vermesser und Baugrundgutachter: im Protokoll immer der Standard aus den Bürodaten (Migration 0029, Absprache 11.11.2026)
+  // Baugrundgutachter: im Protokoll immer der Standard aus den Bürodaten (Migration 0029). Der Vermesser kommt aus dem Projekt.
   const standardGutachter = data.buero?.gutachter?.name ? data.buero.gutachter : null;
-  const mitStandard = (r: PartyRole) => (r === "vermesser" || r === "baugrundgutachter") && !!standardGutachter;
+  const mitStandard = (r: PartyRole) => r === "baugrundgutachter" && !!standardGutachter;
   const firma = data.companies.find((c) => c.id === project.companyId)?.name ?? null;
   const zusammenfassung = (r: PartyRole) => {
     if (mitStandard(r)) return `Standard: ${standardGutachter!.name}`;
@@ -469,7 +480,7 @@ function AngabenForm({ project, data, contact }: { project: Project; data: Datas
                   )}
                   {mitStandard(r) && (
                     <p className="field-hint">
-                      Im Protokoll steht immer der Standard aus den Einstellungen ({standardGutachter!.name}). Ein Eintrag hier wird nur gespeichert, z. B. aus dem Vermesservertrag.
+                      Im Protokoll steht immer der Standard aus den Einstellungen ({standardGutachter!.name}). Ein Eintrag hier wird nur gespeichert.
                     </p>
                   )}
                   {r === "kellerbauer" && (

@@ -118,20 +118,20 @@ function BueroKarte({ buero, canEdit }: { buero: BueroDaten | null; canEdit: boo
   );
 }
 
-/** Standard-Baugrundgutachter (Migration 0029): steht im Planungsprotokoll immer bei Baugrundgutachter und Vermesser. */
+/** Standard-Baugrundgutachter (Migration 0029): steht im Planungsprotokoll immer beim Baugrundgutachter. */
 function GutachterKarte({ buero, canEdit }: { buero: BueroDaten | null; canEdit: boolean }) {
   const leer: BueroDaten = { name: null, anschrift: null, tel: null, mobil: null, email: null };
   return (
     <KontaktKarte
-      titel="Baugrundgutachter und Vermesser"
+      titel="Baugrundgutachter"
       icon={<Layers size={16} />}
-      sub="Steht im Planungsprotokoll immer bei Baugrundgutachter und Vermesser (derzeit Clayton), unabhängig von Einträgen im Projekt."
+      sub="Steht im Planungsprotokoll immer beim Baugrundgutachter (derzeit Clayton), unabhängig vom Eintrag im Projekt. Der Vermesser kommt aus dem Projekt."
       felder={GUTACHTER_FELDER}
       prefix="gutachter"
       wert={buero?.gutachter ?? null}
       canEdit={canEdit}
       speichern={(v) => ({ ...(buero ?? leer), gutachter: v })}
-      gespeichert="Baugrundgutachter und Vermesser gespeichert"
+      gespeichert="Baugrundgutachter gespeichert"
     />
   );
 }
