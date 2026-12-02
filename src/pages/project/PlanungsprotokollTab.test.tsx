@@ -132,6 +132,49 @@ describe("PlanungsprotokollTab: Angaben für Seite 1", () => {
     expect(suchen).toBe(1);
   });
 
+  it("Bauort ohne PLZ: Die Suche ermittelt sie, speichert sie am Bauort und erzeugt damit; ohne eindeutige PLZ entsteht kein Protokoll", async () => {
+    const d = await repo.load(ADMIN);
+    const p = d.projects.find((x) => vorlageFuerFirma(d.companies.find((c) => c.id === x.companyId)?.name))!;
+    projectId = p.id;
+    await repo.updateProject(p.id, {
+      project: { bundesland: "BW", location: "Musterstadt" },
+      bauherr: { phone: null, email: null, address: null, buildingAddress: "Musterstraße 3, Musterstadt", siteStreet: null, sitePostalCode: null, siteCity: null },
+      parties: { gemeinde: null, bauamt: null, wasser: null, abwasser: null, strom: null, schornsteinfeger: null },
+    });
+    const basis = repo;
+    let plz: string | null = null;
+    let websuchen = 0;
+    repo = {
+      ...basis,
+      standortAnalyse: async (id) => {
+        const r = await basis.standortAnalyse(id);
+        return r.ok ? { ...r, plz: r.plz ? plz : null } : r;
+      },
+      versorgerSuchen: async (a) => (websuchen++, basis.versorgerSuchen(a)),
+    };
+    erzeugt.length = 0;
+    await anzeigen();
+    // 1. Die Adresssuche nennt keine eindeutige PLZ: kein PDF, keine Websuche, das fehlende Feld wird genannt
+    await act(async () => knopf(/^Planungsprotokoll erzeugen/).click());
+    for (let i = 0; i < 10 && !host.querySelector(".form-error"); i++) await warten();
+    expect(host.querySelector(".form-error")?.textContent).toContain("Kein Protokoll erzeugt: Die PLZ des Bauorts fehlt.");
+    expect(erzeugt.length).toBe(0);
+    expect(websuchen).toBe(0);
+    expect(host.textContent).toContain("PLZ des Bauorts: nicht eindeutig ermittelt");
+    // 2. Über „Seite 1 ausfüllen“ mit eindeutiger PLZ: gespeichert, Versorger gesucht, danach wird erzeugt
+    plz = "89000";
+    await act(async () => knopf(/^Seite 1 ausfüllen/).click());
+    for (let i = 0; i < 10 && !websuchen; i++) await warten();
+    await warten();
+    expect((await basis.load(ADMIN)).bauherren.find((b) => b.projectId === p.id)).toMatchObject({ sitePostalCode: "89000", buildingAddress: "Musterstraße 3, Musterstadt" });
+    expect(host.textContent).toContain("PLZ des Bauorts: 89000");
+    await act(async () => knopf(/^Planungsprotokoll erzeugen/).click());
+    for (let i = 0; i < 10 && !erzeugt.length; i++) await warten();
+    expect(erzeugt.length).toBe(1);
+    expect(erzeugt[0].parties.filter((x) => x.projectId === p.id).map((x) => x.role)).toEqual(expect.arrayContaining(["bauamt", "wasser", "abwasser"]));
+    expect(host.querySelector(".form-error")).toBeNull();
+  });
+
   it("Angaben zum Bauvorhaben: Haustyp schlägt die Gebäudeklasse vor, gespeichert bei den Standortangaben; „Alle übernehmen“ behält sie und leitet den Lärmpegelbereich ab", async () => {
     await anzeigen();
     const feld = (t: string) => host.ownerDocument.getElementById(`bv-${projectId}-${t}`) as HTMLSelectElement;

@@ -12,7 +12,7 @@ import { Button, Card, CardBody, CardHead, DataTable, EmptyState, Field, Input, 
 import { formatDate } from "../../lib/format";
 import { BAUSEITS, ERDBAU_UNBEKANNT, protokollDaten, splitAnschrift } from "../../lib/planungsprotokoll/daten";
 import { dateiSpeichern, protokollErzeugen } from "../../lib/planungsprotokoll/erzeugen";
-import { seite1Ermitteln, seite1Offen, type Seite1Ergebnis } from "../../lib/planungsprotokoll/seite1";
+import { bauortPlzFehlt, bauortSchluessel, seite1Ermitteln, seite1Offen, type Seite1Ergebnis } from "../../lib/planungsprotokoll/seite1";
 import { bauadresseFuerSuche, kontaktAusDetails, QUELLE_HINWEIS, type Kandidat, type Passt, type SuchAntwort } from "../../lib/planungsprotokoll/schornsteinfeger";
 import { PROTOKOLL_ORDNER, VARIANTE_LABEL, VORLAGEN, VORLAGEN_LISTE, vorlageFuerFirma } from "../../lib/planungsprotokoll/vorlagen";
 import { feldStand, nochLeer } from "../../lib/planungsprotokoll/zuordnung";
@@ -61,19 +61,27 @@ export function PlanungsprotokollTab({ project, data, contact }: { project: Proj
   };
 
   // Ein Knopf für Seite 1: alle Suchen zugleich, Treffer nur in leere Rollen, sofort gespeichert (Absprache 11.11.2026)
-  async function ausfuellen() {
-    if (fuellt) return;
+  async function ausfuellen(): Promise<Seite1Bericht | null> {
+    if (fuellt) return null;
     setFuellt(true);
     setFehler(null);
     setBericht(null);
     const am = new Date().toISOString();
+    // Mit dieser Bauadresse wurde gesucht: Ändert sie sich, sucht „Planungsprotokoll erzeugen“ noch einmal
+    const adresse = bauortSchluessel(data, project.id);
+    const merken = (b: Seite1Bericht) => {
+      setBericht(b);
+      return b;
+    };
     try {
       const e = await seite1Ermitteln(repo, data, project.id);
       // Getrennt speichern: scheitern die Standortangaben, sind die Beteiligten trotzdem im Projekt
       const offen = [...e.offen];
       let eingetragen = e.eingetragen;
-      if (Object.keys(e.parties).length) {
-        const res = await mutate((r) => r.updateProject(project.id, { parties: e.parties }));
+      if (Object.keys(e.parties).length || e.bauortPlz) {
+        // Die ermittelte PLZ des Bauorts geht mit den Beteiligten in einem Schritt ins Projekt; die übrigen Kontaktfelder bleiben
+        const bauherr = e.bauortPlz ? { phone: contact?.phone ?? null, email: contact?.email ?? null, address: contact?.address ?? null, buildingAddress: contact?.buildingAddress ?? null, sitePostalCode: e.bauortPlz } : undefined;
+        const res = await mutate((r) => r.updateProject(project.id, { parties: e.parties, ...(bauherr ? { bauherr } : {}) }));
         if (!res.ok) {
           eingetragen = e.standort ? eingetragen.filter(istStandortZeile) : [];
           offen.unshift(`Beteiligte nicht gespeichert: ${res.error}`);
@@ -88,16 +96,15 @@ export function PlanungsprotokollTab({ project, data, contact }: { project: Proj
         }
       }
       if (offen.length !== e.offen.length) {
-        setBericht({ am, eingetragen, offen });
         toast("Seite 1 nur teilweise gespeichert", "danger", offen[0]);
-        return;
+        return merken({ am, eingetragen, offen, adresse });
       }
-      setBericht({ am, eingetragen: e.eingetragen, offen: e.offen });
       toast(e.eingetragen.length ? "Seite 1 ausgefüllt" : "Seite 1: nichts Neues gefunden", "ok", `${e.eingetragen.length} eingetragen, ${e.offen.length} offen. Details im Kasten Planungsprotokoll.`);
+      return merken({ am, eingetragen: e.eingetragen, offen: e.offen, adresse });
     } catch (e) {
       const m = e instanceof Error ? e.message : String(e);
-      setBericht({ am, eingetragen: [], offen: [`Suche abgebrochen: ${m}`] });
       toast("Seite 1 ausfüllen fehlgeschlagen", "danger", m);
+      return merken({ am, eingetragen: [], offen: [`Suche abgebrochen: ${m}`], adresse });
     } finally {
       setFuellt(false);
     }
@@ -107,23 +114,28 @@ export function PlanungsprotokollTab({ project, data, contact }: { project: Proj
   const stand = vorlage ? feldStand(vorlage, daten) : null;
   const leer = vorlage ? nochLeer(vorlage, daten) : [];
 
-  // Ein Klick: Fehlt noch etwas, das die Suche liefern kann, läuft sie zuerst (einmal je Sitzung, danach nur über den Knopf
-  // „Seite 1 ausfüllen“, damit ein nicht auffindbarer Versorger nicht bei jedem Erzeugen eine neue Websuche kostet).
+  // Ein Klick: Fehlt noch etwas, das die Suche liefern kann, läuft sie zuerst (einmal je Sitzung und Bauadresse, danach nur über
+  // den Knopf „Seite 1 ausfüllen“, damit ein nicht auffindbarer Versorger nicht bei jedem Erzeugen eine neue Websuche kostet).
+  // Ohne PLZ des Bauorts entsteht kein Protokoll: Ohne sie bleiben Versorger, Schornsteinfeger und Standortwerte leer.
   async function erzeugen(variante: ProtokollVariante) {
     if (!vorlage || busy) return;
     setBusy(variante);
     setFehler(null);
     try {
       let stand = data;
-      if (!bericht && seite1Offen(data, project.id)) {
-        await ausfuellen();
+      let suche = bericht;
+      if ((!bericht || bericht.adresse !== bauortSchluessel(data, project.id)) && seite1Offen(data, project.id)) {
+        suche = await ausfuellen();
         // `data` aus diesem Aufruf ist der Stand vor der Suche: für das PDF frisch laden
         stand = await repo.load(user);
       }
+      const plzFehlt = bauortPlzFehlt(stand, project.id);
+      if (plzFehlt) return setFehler(`Kein Protokoll erzeugt: ${plzFehlt} Danach noch einmal „Planungsprotokoll erzeugen“.`);
+      const offen = suche?.offen.length ?? 0;
       const datei = await protokollErzeugen(repo, stand, project, vorlage, variante);
       const res = await mutate((r) => r.savePlanungsprotokoll({ projectId: project.id, vorlage, variante, fileName: datei.fileName, blob: datei.blob }));
       if (!res.ok) setFehler(res.error);
-      else toast(variante === "flach" ? "Flache Fassung erzeugt" : "Planungsprotokoll erzeugt", "ok", `${datei.fileName} liegt im Ordner „${PROTOKOLL_ORDNER}“.`);
+      else toast(variante === "flach" ? "Flache Fassung erzeugt" : "Planungsprotokoll erzeugt", "ok", `${datei.fileName} liegt im Ordner „${PROTOKOLL_ORDNER}“.${offen ? ` ${offen} ${offen === 1 ? "Angabe ist" : "Angaben sind"} offen geblieben, siehe „Offen“ im Kasten Planungsprotokoll.` : ""}`);
     } catch (e) {
       setFehler(e instanceof Error ? e.message : String(e));
     } finally {
@@ -239,7 +251,7 @@ export function PlanungsprotokollTab({ project, data, contact }: { project: Proj
   );
 }
 
-type Seite1Bericht = Pick<Seite1Ergebnis, "eingetragen" | "offen"> & { am: string };
+type Seite1Bericht = Pick<Seite1Ergebnis, "eingetragen" | "offen"> & { am: string; /** Bauadresse der Suche (bauortSchluessel); ältere Berichte der Sitzung haben sie nicht */ adresse?: string };
 
 /** Zeilen des Berichts, die mit den Standortangaben gespeichert werden (auch die Wasserhärte). */
 const istStandortZeile = (x: string) => x.startsWith("Standortangaben") || x.startsWith(HAERTE_LABEL);

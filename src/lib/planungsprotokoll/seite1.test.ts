@@ -4,7 +4,7 @@ import { createDemoRepo } from "../demoRepo";
 import type { Repo } from "../repo";
 import type { Dataset, PartyRole } from "../types";
 import { protokollDaten } from "./daten";
-import { seite1Ermitteln, seite1Neu, seite1Offen } from "./seite1";
+import { bauortPlzFehlt, bauortSchluessel, seite1Ermitteln, seite1Neu, seite1Offen } from "./seite1";
 
 const admin = { name: "Mehmet Cetin", role: "admin" as const };
 const SUCHROLLEN: PartyRole[] = ["gemeinde", "bauamt", "wasser", "abwasser", "strom", "schornsteinfeger"];
@@ -60,6 +60,69 @@ describe("Seite 1 ausfüllen", () => {
       },
     };
     expect((await seite1Ermitteln(unsicher, mit({ radon }), p.id)).standort).toBeNull();
+  });
+
+  it("PLZ des Bauorts fehlt: Die Standortanalyse läuft zuerst, ihre PLZ geht in die Versorger- und die Schornsteinfegersuche und wird eingetragen", async () => {
+    const { repo, data, p } = await vorbereiten();
+    // wie bei einem Projekt aus einer Honorarvereinbarung: „Straße, Ort“ ohne PLZ
+    const ohne: Dataset = {
+      ...data,
+      projects: data.projects.map((x) => (x.id === p.id ? { ...x, location: "Musterstadt", bundesland: "BW" } : x)),
+      bauherren: data.bauherren.map((b) => (b.projectId === p.id ? { ...b, siteStreet: null, sitePostalCode: null, siteCity: null, buildingAddress: "Musterstraße 3, Musterstadt" } : b)),
+    };
+    expect(bauortPlzFehlt(ohne, p.id)).toContain("PLZ des Bauorts fehlt");
+    const reihenfolge: string[] = [];
+    const anfragen: { plz?: string }[] = [];
+    const mit: Repo = {
+      ...repo,
+      standortAnalyse: async (id) => (reihenfolge.push("standort"), repo.standortAnalyse(id)),
+      versorgerSuchen: async (a) => (reihenfolge.push("versorger"), anfragen.push(a), repo.versorgerSuchen(a)),
+      schornsteinfegerSuchen: async (a) => (reihenfolge.push("feger"), anfragen.push(a), repo.schornsteinfegerSuchen(a)),
+    };
+    // Das Demo-Repo kennt das Projekt nur mit PLZ: die Antwort der Analyse hier wie von der echten Funktion ohne PLZ am Projekt
+    mit.standortAnalyse = async (id) => {
+      reihenfolge.push("standort");
+      const r = await repo.standortAnalyse(id);
+      return r.ok ? { ...r, plz: "89000" } : r;
+    };
+    const e = await seite1Ermitteln(mit, ohne, p.id);
+    expect(reihenfolge[0]).toBe("standort");
+    expect(reihenfolge.slice(1).sort()).toEqual(["feger", "versorger"]);
+    expect(anfragen.map((a) => a.plz)).toEqual(["89000", "89000"]);
+    expect(e.bauortPlz).toBe("89000");
+    expect(e.eingetragen).toContain("PLZ des Bauorts: 89000");
+    expect(Object.keys(e.parties)).toEqual(expect.arrayContaining(["bauamt", "wasser", "abwasser", "schornsteinfeger"]));
+    expect(seite1Neu({ ...e, parties: {}, standort: null })).toBe(true);
+    // Mit der PLZ im Feld „Bauort PLZ“ liest das Protokoll die Straße weiter aus der Bauadresse
+    const danach: Dataset = { ...ohne, bauherren: ohne.bauherren.map((b) => (b.projectId === p.id ? { ...b, sitePostalCode: "89000" } : b)) };
+    expect(protokollDaten(danach, p.id).bauort).toMatchObject({ strasse: "Musterstraße 3", plzOrt: "89000 Musterstadt" });
+    expect(bauortPlzFehlt(danach, p.id)).toBeNull();
+    expect(bauortSchluessel(danach, p.id)).not.toBe(bauortSchluessel(ohne, p.id));
+  });
+
+  it("PLZ des Bauorts nicht eindeutig: nichts eingetragen, Versorger und Schornsteinfeger bleiben mit Grund offen, keine Websuche", async () => {
+    const { repo, data, p } = await vorbereiten();
+    const ohne: Dataset = {
+      ...data,
+      projects: data.projects.map((x) => (x.id === p.id ? { ...x, location: "Musterstadt", bundesland: "BW" } : x)),
+      bauherren: data.bauherren.map((b) => (b.projectId === p.id ? { ...b, siteStreet: null, sitePostalCode: null, siteCity: null, buildingAddress: "Musterstraße 3, Musterstadt" } : b)),
+    };
+    let suchen = 0;
+    const mit: Repo = {
+      ...repo,
+      standortAnalyse: async (id) => {
+        const r = await repo.standortAnalyse(id);
+        return r.ok ? { ...r, plz: null } : r;
+      },
+      versorgerSuchen: async (a) => (suchen++, repo.versorgerSuchen(a)),
+    };
+    const e = await seite1Ermitteln(mit, ohne, p.id);
+    expect(e.bauortPlz).toBeNull();
+    expect(e.offen[0]).toContain("PLZ des Bauorts: nicht eindeutig ermittelt");
+    // alle vier Versorgerrollen und der Schornsteinfeger nennen die fehlende PLZ
+    expect(e.offen.filter((x) => /PLZ/.test(x)).length).toBe(6);
+    expect(e.offen.some((x) => x.startsWith("Schornsteinfeger:"))).toBe(true);
+    expect(suchen).toBe(0);
   });
 
   it("seite1Offen: nur, solange eine suchbare Rolle leer ist oder Standortangaben fehlen", async () => {

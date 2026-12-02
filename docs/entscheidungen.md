@@ -985,3 +985,18 @@ Aus der Besprechung vom 28.11.2026: Der Hausbaufirma wird ein Bild der Lärmkart
   steht im Text. Für BW und BY fehlen Schiene, Flughafen und Industrie, für Ballungsräume (z. B. Stuttgart, München)
   liefern die Landesdienste keine Flächen. Das Bild ersetzt deshalb nicht in jedem Fall den Blick in den Viewer des Landes.
 - **Ausschnitt:** 1,2 km breit (`KARTE`), Annahme.
+
+## PLZ des Bauorts selbst ermitteln, kein Protokoll ohne PLZ (02.12.2026)
+
+Anlass: Ein Protokoll aus production hatte eine leere Versorgerseite. Am Projekt stand der Bauort ohne PLZ („Straße, Ort“,
+wie in Honorarvereinbarungen üblich); ohne PLZ starten weder die Versorger- noch die Schornsteinfegersuche.
+
+- **PLZ aus der Adresssuche:** `standort-analyse` liefert `plz`, wenn am Projekt keine steht und der Treffer eindeutig
+  ist: Hausnummer gefunden, oder alle Treffer der Straße im Ort nennen dieselbe PLZ (`plzAusTreffern`). Auf Ortsebene
+  nie, weil ein Ort mehrere PLZ haben kann. Es geht nichts Neues an den Dienst.
+- **„Seite 1 ausfüllen“** lässt ohne PLZ zuerst die Standortanalyse laufen, trägt die PLZ ins Feld „Bauort PLZ“ ein und
+  startet Versorger und Schornsteinfeger damit. Die Straße liest das Protokoll weiter aus der Bauadresse.
+- **Kein Protokoll ohne PLZ:** „Planungsprotokoll erzeugen“ legt dann kein PDF ab, sondern nennt das fehlende Feld.
+  Eine fehlende Straße sperrt nicht (Baugebiete und Flurstücke haben oft keine).
+- **Neue Suche bei geänderter Bauadresse:** Die Suche läuft beim Erzeugen einmal je Sitzung und Bauadresse.
+- **Neues Projekt:** „Bauort PLZ“ steht jetzt neben dem Bauort statt im zugeklappten Bereich.

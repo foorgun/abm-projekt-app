@@ -84,6 +84,11 @@ export interface StandortAntwort {
   verwaltung?: Verwaltung | null;
   /** Koordinaten des Standorts (für das Kartenbild der Lärmkartierung). Ältere Funktionen liefern das Feld nicht. */
   punkt?: { lat: number; lon: number };
+  /**
+   * PLZ laut Adresssuche, nur wenn am Projekt keine steht und der Treffer sie eindeutig nennt (Hausnummer gefunden, oder alle
+   * Treffer der Straße im Ort haben dieselbe PLZ). Sonst null. Ältere Funktionen liefern das Feld nicht.
+   */
+  plz?: string | null;
 }
 
 export interface StandortFehler {
@@ -529,7 +534,29 @@ export function trefferGuete(t: PhotonTreffer, a: Anfrage): "haus" | "strasse" |
 // Ablauf
 // ---------------------------------------------------------------------------
 
-export interface Standort { lat: number; lon: number; genauigkeit: Genauigkeit; gemeinde: string | null; ags: string | null; bundesland: string | null; hinweis: string | null }
+export interface Standort {
+  lat: number;
+  lon: number;
+  genauigkeit: Genauigkeit;
+  gemeinde: string | null;
+  ags: string | null;
+  bundesland: string | null;
+  hinweis: string | null;
+  /** PLZ des Treffers, wenn sie eindeutig ist (siehe plzAusTreffern). Einträge im Zwischenspeicher von vor dem 03.12.2026 haben das Feld nicht. */
+  plz?: string | null;
+}
+
+/**
+ * PLZ aus der Adresssuche: bei gefundener Hausnummer die des Hauses; nur auf Straßenebene die der Straße, wenn alle Treffer
+ * dieser Straße im Ort dieselbe nennen (lange Straßen in Städten haben mehrere). Auf Ortsebene nie: Ein Ort kann viele haben.
+ */
+export function plzAusTreffern(genauigkeit: Genauigkeit, treffer: PhotonTreffer, strassenTreffer: PhotonTreffer[]): string | null {
+  const gueltig = (x: string | null) => (x && /^\d{5}$/.test(x) ? x : null);
+  if (genauigkeit === "haus") return gueltig(treffer.plz);
+  if (genauigkeit !== "strasse") return null;
+  const alle = new Set(strassenTreffer.map((x) => gueltig(x.plz)));
+  return alle.size === 1 ? [...alle][0] : null;
+}
 
 export interface Dienste {
   jetzt: () => Date;
@@ -582,13 +609,16 @@ async function geokodieren(a: Anfrage, d: Dienste): Promise<Standort | null> {
   let treffer: PhotonTreffer | undefined;
   let genauigkeit: Genauigkeit = "ort";
   let hinweis: string | null = null;
+  let strassenTreffer: PhotonTreffer[] = [];
   if (a.strasse) {
     const erste = await suche(`${a.strasse} ${ortsteil}`);
     const haus = erste.find((x) => trefferGuete(x, a) === "haus");
     let strasse = erste.find((x) => trefferGuete(x, a) === "strasse");
+    strassenTreffer = erste.filter((x) => trefferGuete(x, a) !== null);
     if (!haus && !strasse) {
       await d.warten(SUCH_PAUSE_MS);
-      strasse = (await suche(`${strasseTeilen(a.strasse).strasse} ${ortsteil}`)).find((x) => trefferGuete(x, a) !== null);
+      strassenTreffer = (await suche(`${strasseTeilen(a.strasse).strasse} ${ortsteil}`)).filter((x) => trefferGuete(x, a) !== null);
+      strasse = strassenTreffer[0];
     }
     treffer = haus ?? strasse;
     if (treffer) genauigkeit = haus ? "haus" : "strasse";
@@ -602,7 +632,7 @@ async function geokodieren(a: Anfrage, d: Dienste): Promise<Standort | null> {
     hinweis = `Gefunden wurde die PLZ ${treffer.plz} statt ${a.plz}. Bitte die Adresse prüfen.`;
   }
   const g = gemeindeFinden(d.tabellen, a.land, [treffer.ort, a.ort], treffer.lat, treffer.lon);
-  return { lat: treffer.lat, lon: treffer.lon, genauigkeit, gemeinde: g?.name ?? treffer.ort, ags: g?.ags ?? null, bundesland: treffer.bundesland, hinweis };
+  return { lat: treffer.lat, lon: treffer.lon, genauigkeit, gemeinde: g?.name ?? treffer.ort, ags: g?.ags ?? null, bundesland: treffer.bundesland, hinweis, plz: plzAusTreffern(genauigkeit, treffer, strassenTreffer) };
 }
 
 /**
@@ -777,6 +807,8 @@ export async function analysieren(a: Anfrage, d: Dienste): Promise<StandortAntwo
   const adrKey = adressSchluessel(a);
   const adrCache = await d.cacheLesen([adrKey], jetzt);
   let standort = adrCache.get(adrKey)?.wert as Standort | undefined;
+  // Ohne PLZ am Projekt soll die Suche sie liefern: ältere Einträge ohne das Feld werden neu gesucht
+  if (standort && !a.plz && standort.plz === undefined) standort = undefined;
   if (!standort) {
     if (!(await limitPruefen())) return limitFehler;
     let neu: Standort | null;
@@ -888,7 +920,7 @@ export async function analysieren(a: Anfrage, d: Dienste): Promise<StandortAntwo
     if (imUmkreisGleich.has(e.thema)) return { ...e, hinweis: [strassenHinweis, "In der Umgebung (rund 150 m) gilt überall derselbe Wert.", e.hinweis].filter(Boolean).join(" ") };
     return { ...e, vorgewaehlt: false, hinweis: [strassenHinweis, e.hinweis].filter(Boolean).join(" ") };
   });
-  return { ok: true, adresse: adresseText(a), bundesland: land, gemeinde: s.gemeinde, genauigkeit: s.genauigkeit, ergebnisse: fertig, verwaltung: verwaltungZu(d.tabellen, s.ags), punkt: { lat: s.lat, lon: s.lon } };
+  return { ok: true, adresse: adresseText(a), bundesland: land, gemeinde: s.gemeinde, genauigkeit: s.genauigkeit, ergebnisse: fertig, verwaltung: verwaltungZu(d.tabellen, s.ags), punkt: { lat: s.lat, lon: s.lon }, plz: a.plz ? null : (s.plz ?? null) };
 }
 
 // ---------------------------------------------------------------------------

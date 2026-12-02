@@ -148,15 +148,27 @@ function bauherrTeil(contact: BauherrContact | null, label: string) {
   };
 }
 
+/** „Erdbeerweg 38, Musterstadt“ → „Erdbeerweg 38“, wenn der letzte Teil der Ort ist; sonst unverändert (z. B. „Baugebiet X, Flst. 1“). */
+export function strasseOhneOrt(zeile: string | null | undefined, ort: string | null): string | null {
+  const teile = (clean(zeile) ?? "").split(",").map((t) => t.trim());
+  const letzter = teile[teile.length - 1].toLowerCase();
+  const gleich = !!ort && teile.length > 1 && (letzter === ort.toLowerCase() || letzter === ort.replace(/^\d{5}\s+/, "").toLowerCase());
+  return clean((gleich ? teile.slice(0, -1) : teile).join(", "));
+}
+
 function bauortTeil(contact: BauherrContact | null, project: { location: string | null; flur?: string | null; flurstueck?: string | null; gemarkung?: string | null; bundesland?: string | null }) {
   const getrennt = clean(contact?.siteStreet) || clean(contact?.sitePostalCode) || clean(contact?.siteCity);
-  const alt = getrennt ? { strasse: null, plz: null, ort: null } : splitAnschrift(contact?.buildingAddress);
+  const roh = splitAnschrift(contact?.buildingAddress);
+  const alt = getrennt ? { strasse: null, plz: null, ort: null } : roh;
+  // Nur PLZ oder Ort getrennt eingetragen (z. B. die nachträglich ermittelte PLZ): Die Straße kommt weiter aus der Bauadresse,
+  // bei „Straße, Ort“ ohne den Ort am Ende
+  const ausZeile = roh.plz ? roh.strasse : strasseOhneOrt(contact?.buildingAddress, clean(contact?.siteCity) ?? clean(project.location));
   const ort = clean(contact?.siteCity) ?? alt.ort ?? clean(project.location);
   const flur = clean(project.flur);
   const flst = clean(project.flurstueck);
   return {
     // Ohne aufteilbare Form steht die Bauadresse unverändert im Feld "Straße/Baugebiet"
-    strasse: clean(contact?.siteStreet) ?? alt.strasse ?? (getrennt || alt.plz ? null : clean(contact?.buildingAddress)),
+    strasse: clean(contact?.siteStreet) ?? alt.strasse ?? (getrennt ? ausZeile : alt.plz ? null : clean(contact?.buildingAddress)),
     plzOrt: join([clean(contact?.sitePostalCode) ?? alt.plz, ort], " "),
     gemarkung: clean(project.gemarkung),
     ortsteil: clean(contact?.siteDistrict),
