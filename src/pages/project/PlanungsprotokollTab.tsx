@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Download, FileCheck2, FilePen, FileText, Search, Wand2 } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useToast } from "../../components/Toast";
+import { BauvorhabenAngaben } from "./BauvorhabenAngaben";
 import { StandortAngaben } from "./StandortAngaben";
 import { VersorgerVorschlag } from "./VersorgerVorschlag";
 import { HAERTE_LABEL, HAERTE_THEMA } from "../../lib/planungsprotokoll/versorger";
@@ -229,6 +230,7 @@ export function PlanungsprotokollTab({ project, data, contact }: { project: Proj
       <VertragNachtraeglich project={project} data={data} contact={contact} />
       <ClaytonAuftrag project={project} data={data} />
       <StandortAngaben project={project} data={data} vorlage={vorlage} />
+      <BauvorhabenAngaben project={project} data={data} vorlage={vorlage} />
 
       <Versionen versionen={versionen} data={data} />
 

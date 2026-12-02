@@ -34,8 +34,8 @@ import {
 import { GEMEINDEN } from "../../../supabase/functions/standort-analyse/gemeinden";
 import { VERWALTUNGEN, VERWALTUNGEN_STAND } from "../../../supabase/functions/standort-analyse/verwaltungen";
 import { ERDBEBEN, ERDBEBEN_BY_KREISE, SCHNEELAST } from "../../../supabase/functions/standort-analyse/zonen";
-import { demoStandort, gemeindeAusVerwaltung, uebernahme, zeilenAus, type Ergebnis } from "./standort";
-import { ANKREUZ, ankreuzWerte } from "./zuordnung";
+import { angabeWert, demoStandort, gebaeudeklasseAus, gemeindeAusVerwaltung, LAERMPEGEL_GRENZEN_DB, laermpegelAus, ldenAus, uebernahme, zeilenAus, type Ergebnis } from "./standort";
+import { ANKREUZ, ankreuzWerte, type Ankreuz } from "./zuordnung";
 
 const TAB: Tabellen = { SCHNEELAST, ERDBEBEN, ERDBEBEN_BY_KREISE, GEMEINDEN, VERWALTUNGEN, VERWALTUNGEN_STAND };
 
@@ -925,10 +925,97 @@ describe("Kreuze passen zum Feld-Inventar der Vorlagen", () => {
   const inventar = (v: string): Widget[] => JSON.parse(readFileSync(`docs/planungsprotokoll/${v}.json`, "utf8")).felder;
   const gleicheBeschriftung: Record<string, string> = { gebiet: "Wasserschutzgebiet, Auflagen:", "1": "1", ja: "ja", nein: "nein" };
 
+  const NEUE_ANGABEN = ["laermpegel", "bplan", "haustyp", "gebaeudeklasse"];
+  const liste = (z: Ankreuz | Ankreuz[]) => (Array.isArray(z) ? z : [z]);
+
+  it("Schwabenhaus: Haustyp und Gebäudeklasse treffen ihre Beschriftung auf Seite 5; Lärmpegel und B-Plan haben kein Ziel", () => {
+    const felder = inventar("schwabenhaus");
+    const text = (thema: string, wert: string) => {
+      const ziel = liste(ANKREUZ.schwabenhaus[thema][wert])[0];
+      const w = felder.find((f) => f.name === ziel.feld && f.widget === ziel.widget! + 1)!;
+      expect(w.seite, `${thema}/${wert}`).toBe(5);
+      return w.beschriftung;
+    };
+    expect(text("haustyp", "efh")).toBe("Einfamilienhaus");
+    expect(text("haustyp", "zfh")).toMatch(/^Zweifamilienhaus \(auch Einfamilienhaus mit Einlieg/);
+    expect(text("haustyp", "efh_einlieger")).toBe(text("haustyp", "zfh"));
+    expect(text("haustyp", "mfh")).toMatch(/^Mehr als 2 Nutzungseinheiten/);
+    expect(["1", "2", "3"].map((k) => text("gebaeudeklasse", k))).toEqual(["1", "2", "3"]);
+    expect(ANKREUZ.schwabenhaus.laermpegel).toBeUndefined();
+    expect(ANKREUZ.schwabenhaus.bplan).toBeUndefined();
+  });
+
+  for (const v of ["living-haus", "bien-zenker"] as const) {
+    it(`${v}: B-Plan, Lärmpegelbereich, Haustyp und Gebäudeklasse treffen ihre Kästchen`, () => {
+      const felder = inventar(v) as (Widget & { gruppe: string })[];
+      const feld = (name: string) => felder.find((f) => f.name === name)!;
+      const namen = (thema: string, wert: string) => liste(ANKREUZ[v][thema][wert]).map((z) => z.feld);
+      // Die Zeile heißt im Inventar je nach Vorlage „B-Plan vorhanden?“ oder nur „B“ (Positions-Heuristik)
+      const [ja, nein] = [feld(namen("bplan", "ja")[0]), feld(namen("bplan", "nein")[0])];
+      expect([ja.beschriftung, nein.beschriftung]).toEqual(["Ja", "Nein"]);
+      expect(ja.gruppe).toMatch(/^S\. 2, Zeile „B/);
+      expect(nein.gruppe).toBe(ja.gruppe);
+      expect(Math.abs(ja.y - nein.y)).toBeLessThan(3);
+      const stufen = ["I (S =< 55 dB)", "II (S =< 60 dB)", "III (S =< 65 dB)", "IV (S =< 70 dB)", "V (S =< 75 dB)"];
+      stufen.forEach((stufe, i) => {
+        const [infolge, verkehr, bereich] = namen("laermpegel", String(i + 1)).map(feld);
+        expect(infolge.beschriftung).toBe("Schallschutzanforderungen infolge");
+        expect(verkehr.beschriftung).toMatch(/^Anforderungen infolge Straßen/);
+        // Im Bien-Zenker-Inventar ist die Beschriftung abgeschnitten („II (“): der Anfang bis zur Klammer genügt
+        expect((bereich.beschriftung ?? "").startsWith(`${stufe.split("(")[0]}(`), stufe).toBe(true);
+        // die untere der beiden Reihen (unter „Anforderungen infolge …lärm“), nicht die der B-Plan-Auflage
+        expect(bereich.y).toBeLessThan(verkehr.y);
+        expect(bereich.seite).toBe(3);
+      });
+      expect(namen("haustyp", "efh").map((n) => feld(n).beschriftung)).toEqual(["Einfamilienhaus"]);
+      expect(namen("haustyp", "efh_einlieger").map((n) => (feld(n).beschriftung ?? "").slice(0, 26))).toEqual(["Einfamilienhaus", "Weitere Wohneinheit im EFH"]);
+      expect(feld(namen("haustyp", "zfh")[0]).beschriftung).toMatch(/^Zweifamilienhaus/);
+      expect(feld(namen("haustyp", "mfh")[0]).beschriftung).toMatch(/^Wohnhaus mit mehr als 2 Wohneinheiten/);
+      expect(["1", "2", "3"].map((k) => [feld(namen("gebaeudeklasse", k)[0]).beschriftung, feld(namen("gebaeudeklasse", k)[0]).gruppe])).toEqual(["1", "2", "3"].map((k) => [k, "S. 5, Zeile „Gebäudeklasse:“"]));
+    });
+  }
+
+  it("Lärmpegelbereich aus der Lärmkartierung: Grenzen wie im Formular, höchster LDEN zählt, ohne Pegel nichts", () => {
+    expect(LAERMPEGEL_GRENZEN_DB).toEqual([55, 60, 65, 70, 75]);
+    expect(ldenAus("Straße LDEN 55 bis 60 dB(A)")).toBe(60);
+    expect(ldenAus("Straße LDEN 58 dB(A), LNight 49 dB(A); Schiene LDEN 61 dB(A), LNight 70 dB(A)")).toBe(61);
+    expect(ldenAus("Straße LDEN über 75 dB(A)")).toBe(Infinity);
+    expect(ldenAus("Kein kartierter Pegel")).toBeNull();
+    expect(ldenAus("Straße LNight 49 dB(A)")).toBeNull();
+    expect([50, 55, 55.4, 56, 60, 61, 65, 66, 70, 71, 75].map((db) => laermpegelAus(`Straße LDEN ${String(db).replace(".", ",")} dB(A)`))).toEqual(["1", "1", "2", "2", "2", "3", "3", "4", "4", "5", "5"]);
+    // über 75 dB hat das Formular kein Kästchen; kein kartierter Pegel: nichts ankreuzen (Besprechung 28.11.2026)
+    expect(laermpegelAus("Straße LDEN 76 dB(A)")).toBeNull();
+    expect(laermpegelAus("Straße LDEN über 75 dB(A)")).toBeNull();
+    expect(laermpegelAus("Kein kartierter Pegel")).toBeNull();
+    expect(laermpegelAus(null)).toBeNull();
+  });
+
+  it("Übernahme: Lärmpegelbereich wird aus der Lärmkartierung abgeleitet, auch wenn die Lärm-Zeile nicht angehakt ist; ein gewählter bleibt", () => {
+    const e = (thema: Ergebnis["thema"], wert: string): Ergebnis => ({ thema, status: "ermittelt", wert, anzeige: wert, quelle: "Q", abgerufenAm: "2026-12-02", hinweis: null, vorgewaehlt: false }) as Ergebnis;
+    const neu = uebernahme([e("laerm", "Straße LDEN 60 bis 65 dB(A)")], [{ thema: "laerm", gewaehlt: false, wert: "Straße LDEN 60 bis 65 dB(A)" }]);
+    expect(Object.keys(neu)).toEqual(["laermpegel"]);
+    expect(neu.laermpegel).toMatchObject({ wert: "3", quelle: "Q", geaendert: false });
+    expect(neu.laermpegel?.anzeige).toBe("III (bis 65 dB), aus der Lärmkartierung: Straße LDEN 60 bis 65 dB(A)");
+    const bleibt = uebernahme([e("laerm", "Straße LDEN 60 bis 65 dB(A)")], [], { laermpegel: { ...neu.laermpegel, wert: "1" } });
+    expect(bleibt.laermpegel?.wert).toBe("1");
+    expect(uebernahme([e("laerm", "Kein kartierter Pegel")], [])).toEqual({});
+  });
+
+  it("Kreuze: Lärmpegelbereich setzt drei Kästchen, Einfamilienhaus mit weiterer Wohneinheit zwei; Gebäudeklasse aus dem Haustyp", () => {
+    const w = (wert: string) => ({ wert, anzeige: wert, quelle: null, abgerufenAm: null, geaendert: true });
+    const { kreuze, offen } = ankreuzWerte("living-haus", { laermpegel: w("2"), haustyp: w("efh_einlieger"), gebaeudeklasse: w("1"), bplan: w("ja") });
+    expect(kreuze.map((x) => x.feld).sort()).toEqual(["2.29", "3.02", "3.09", "3.11", "5.01", "5.02", "5.05"].map((n) => `Kontrollkästchen ${n}`));
+    expect(offen).toEqual([]);
+    expect(["efh", "efh_einlieger", "zfh", "mfh", "", null].map(gebaeudeklasseAus)).toEqual(["1", "1", "1", "3", null, null]);
+    expect(angabeWert("haustyp", "zfh")).toEqual({ wert: "zfh", anzeige: "Zweifamilienhaus", quelle: null, abgerufenAm: null, geaendert: true });
+  });
+
   it("Schwabenhaus: jede Auswahl trifft ihre Beschriftung und liegt zuoberst (kein leeres Kästchen darüber)", () => {
     const felder = inventar("schwabenhaus");
     for (const [thema, ziele] of Object.entries(ANKREUZ.schwabenhaus)) {
-      for (const [wert, ziel] of Object.entries(ziele)) {
+      if (NEUE_ANGABEN.includes(thema)) continue; // eigener Test oben
+      for (const [wert, z] of Object.entries(ziele)) {
+        const ziel = z as Ankreuz;
         // Das Inventar ist nach Lage sortiert; "widget" ist die Position in der Datei, ab 1
         const widgets = felder.filter((f) => f.name === ziel.feld);
         const w = widgets.find((x) => x.widget === ziel.widget! + 1)!;
@@ -953,7 +1040,9 @@ describe("Kreuze passen zum Feld-Inventar der Vorlagen", () => {
       const zeile: Record<string, string> = { schneelast: "Schneelastzone", erdbeben: "Erdbebenzone", wasserschutz: "Wasserschutzzone", kueste: "Entfernung zu Nord" };
       const beschriftung: Record<string, string> = { unter30: "Radius < 30km", ueber30: "Radius > 30km" };
       for (const [thema, ziele] of Object.entries(ANKREUZ[v])) {
-        for (const [wert, ziel] of Object.entries(ziele)) {
+        if (NEUE_ANGABEN.includes(thema)) continue; // eigener Test oben
+        for (const [wert, z] of Object.entries(ziele)) {
+          const ziel = z as Ankreuz;
           const w = felder.find((f) => f.name === ziel.feld) as Widget & { gruppe: string; abschnitt: string };
           if (thema === "wasserhaerte") {
             const reihe = felder.filter((f) => /^Kontrollkästchen 8\.0[1-4]$/.test(f.name)).sort((a, b) => b.y - a.y);

@@ -504,5 +504,29 @@ describe.skipIf(!echt.length)("echte Vorlagen (lokal)", () => {
       const flach = await erzeugeProtokoll({ vorlage, schrift: SCHRIFT, werte: {}, variante: "flach", ankreuzen: ankreuzWerte(v, { wasserhaerte: w("hart"), kueste: w("ueber30") }).kreuze });
       expect((await PDFDocument.load(flach.bytes)).getForm().getFields()).toHaveLength(0);
     }, 60_000);
+
+    it(`${v}: Haustyp, Gebäudeklasse, B-Plan und Lärmpegelbereich werden in der echten Vorlage angekreuzt, sonst ändert sich nichts`, async () => {
+      const vorlage = readFileSync(`${VORLAGEN_ORDNER}/${VORLAGEN[v].datei}`);
+      const w = (wert: string) => ({ wert, anzeige: wert, quelle: null, abgerufenAm: null, geaendert: true });
+      for (const [haustyp, klasse] of [["efh", "1"], ["efh_einlieger", "2"], ["zfh", "1"], ["mfh", "3"]]) {
+        const { kreuze } = ankreuzWerte(v, { haustyp: w(haustyp), gebaeudeklasse: w(klasse), bplan: w("ja"), laermpegel: w("3") });
+        // erzeugeProtokoll prüft selbst, dass außer den genannten Feldern nichts verändert ist
+        const r = await erzeugeProtokoll({ vorlage, schrift: SCHRIFT, werte: {}, variante: "bearbeitbar", ankreuzen: kreuze });
+        const form = (await PDFDocument.load(r.bytes)).getForm();
+        if (v === "schwabenhaus") {
+          // Lärmpegelbereich und B-Plan haben hier kein Ziel
+          expect(kreuze.map((k) => k.feld)).toEqual(["Hausart", "Gebäudeklasse"]);
+          const an = (name: string) => form.getRadioGroup(name).acroField.getWidgets().map((x) => String(x.getAppearanceState()));
+          // „EFH“ steht auf Seite 5 und noch einmal in der Checkliste (Seite 37): beide gehen an
+          expect(an("Hausart"), haustyp).toEqual(haustyp === "efh" ? ["/EFH", "/Off", "/Off", "/EFH"] : haustyp === "mfh" ? ["/Off", "/Off", "/Mehrfamilienhaus", "/Off"] : ["/Off", "/ZFH", "/Off", "/Off"]);
+          expect(an("Gebäudeklasse").slice(0, 3), klasse).toEqual(["1", "2", "3"].map((k) => (k === klasse ? `/Klasse${k}` : "/Off")));
+        } else {
+          const haus = { efh: ["5.01"], efh_einlieger: ["5.01", "5.02"], zfh: ["5.03"], mfh: ["5.04"] }[haustyp]!;
+          const erwartet = ["2.29", "3.02", "3.09", "3.12", ...haus, `5.0${4 + Number(klasse)}`].map((n) => `Kontrollkästchen ${n}`);
+          expect(kreuze.map((k) => k.feld).sort()).toEqual(erwartet.sort());
+          for (const k of kreuze) expect(form.getCheckBox(k.feld).isChecked(), k.feld).toBe(true);
+        }
+      }
+    }, 60_000);
   }
 });

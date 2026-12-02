@@ -11,7 +11,7 @@ import type { PartyInput, Repo } from "../repo";
 import type { Dataset, PartyRole, StandortWert } from "../types";
 import { protokollDaten } from "./daten";
 import { bauadresseFuerSuche, kontaktAusDetails } from "./schornsteinfeger";
-import { gemeindeAusVerwaltung, uebernahme, zeilenAus } from "./standort";
+import { gemeindeAusVerwaltung, hatStandortwerte, uebernahme, zeilenAus } from "./standort";
 import { HAERTE_LABEL, HAERTE_THEMA, haerteWert, kontaktAusVorschlag, ROLLE_TEXT, VERSORGER_ROLLEN, versorgerAnfrage } from "./versorger";
 
 export interface Seite1Ergebnis {
@@ -47,7 +47,7 @@ const SUCH_ROLLEN: PartyRole[] = ["gemeinde", ...VERSORGER_ROLLEN, "schornsteinf
 export function seite1Offen(data: Pick<Dataset, "parties" | "standortAngaben">, projectId: string): boolean {
   const leer = (r: PartyRole) => !data.parties.some((p) => p.projectId === projectId && p.role === r && p.name.trim());
   const standort = data.standortAngaben.find((x) => x.projectId === projectId)?.angaben ?? {};
-  return SUCH_ROLLEN.some(leer) || !Object.keys(standort).length;
+  return SUCH_ROLLEN.some(leer) || !hatStandortwerte(standort);
 }
 
 export async function seite1Ermitteln(repo: Repo, data: Dataset, projectId: string): Promise<Seite1Ergebnis> {
@@ -68,7 +68,7 @@ export async function seite1Ermitteln(repo: Repo, data: Dataset, projectId: stri
   // --- Standortangaben und Gemeinde ---------------------------------------------------------------------
   async function standort() {
     const mitGemeinde = leer("gemeinde");
-    if (!mitGemeinde && Object.keys(bisher).length) return;
+    if (!mitGemeinde && hatStandortwerte(bisher)) return;
     try {
       const res = await repo.standortAnalyse(projectId);
       if (!res.ok) {
@@ -80,11 +80,13 @@ export async function seite1Ermitteln(repo: Repo, data: Dataset, projectId: stri
         else offen("gemeinde", "im Anschriftenverzeichnis nicht gefunden, bitte von Hand eintragen.");
       }
       // Nur, solange noch nichts übernommen ist; vorgewählt sind nur sichere Werte (wie „Alle übernehmen“ im Kasten)
-      if (!Object.keys(bisher).length) {
-        const neu = uebernahme(res.ergebnisse, zeilenAus(res.ergebnisse), {});
-        if (Object.keys(neu).length) {
+      if (!hatStandortwerte(bisher)) {
+        // Von Hand Gewähltes (Haustyp, B-Plan …) bleibt dabei erhalten
+        const neu = uebernahme(res.ergebnisse, zeilenAus(res.ergebnisse), bisher);
+        const dazu = Object.keys(neu).filter((t) => !bisher[t]).length;
+        if (dazu) {
           ergebnis.standort = neu;
-          ergebnis.eingetragen.push(`Standortangaben: ${Object.keys(neu).length} ${Object.keys(neu).length === 1 ? "Wert" : "Werte"}`);
+          ergebnis.eingetragen.push(`Standortangaben: ${dazu} ${dazu === 1 ? "Wert" : "Werte"}`);
         }
       }
     } catch (e) {

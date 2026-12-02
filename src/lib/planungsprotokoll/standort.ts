@@ -31,6 +31,76 @@ export const AUSWAHL: Partial<Record<Thema, { wert: string; text: string }[]>> =
   kueste: [{ wert: "unter30", text: "Radius unter 30 km" }, { wert: "ueber30", text: "Radius über 30 km" }],
 };
 
+// ---------------------------------------------------------------------------
+// Weitere Angaben fürs Protokoll (Besprechung 28.11.2026). Sie liegen wie die Wasserhärte bei den Standortangaben
+// (standort_angaben.angaben), kommen aber nicht aus der Standortanalyse: Lärmpegelbereich (abgeleitet aus der
+// Lärmkartierung), B-Plan, Haustyp und Gebäudeklasse (von Hand, Gebäudeklasse mit Vorschlag aus dem Haustyp).
+// ---------------------------------------------------------------------------
+
+export const ANGABE_THEMEN = ["laermpegel", "bplan", "haustyp", "gebaeudeklasse"] as const;
+export type AngabeThema = (typeof ANGABE_THEMEN)[number];
+export const ANGABE_LABEL: Record<AngabeThema, string> = {
+  laermpegel: "Lärmpegelbereich (Verkehrs- und Industrielärm)",
+  bplan: "Bebauungsplan vorhanden",
+  haustyp: "Haustyp",
+  gebaeudeklasse: "Gebäudeklasse",
+};
+const ROEMISCH = ["I", "II", "III", "IV", "V"];
+/**
+ * Obergrenzen der Lärmpegelbereiche I bis V in dB(A), wie sie im Formular FB-22 stehen („I (S =< 55 dB)“ … „V (S =< 75 dB)“).
+ * ANNAHME aus der Besprechung vom 28.11.2026: Der Pegel der Lärmkartierung (LDEN) wird wie der maßgebliche Außenlärmpegel
+ * behandelt („grüner Bereich: 55 dB ankreuzen“, „75 dB entspricht Lärmpegelbereich V“). Fachlich ist das eine Näherung,
+ * kein Schallgutachten nach DIN 4109; deshalb bleibt der Wert in der App änderbar.
+ */
+export const LAERMPEGEL_GRENZEN_DB = [55, 60, 65, 70, 75] as const;
+export const ANGABE_AUSWAHL: Record<AngabeThema, { wert: string; text: string }[]> = {
+  laermpegel: LAERMPEGEL_GRENZEN_DB.map((db, i) => ({ wert: String(i + 1), text: `${ROEMISCH[i]} (bis ${db} dB)` })),
+  bplan: [{ wert: "ja", text: "Ja" }, { wert: "nein", text: "Nein" }],
+  haustyp: [
+    { wert: "efh", text: "Einfamilienhaus" },
+    { wert: "efh_einlieger", text: "Einfamilienhaus mit weiterer Wohneinheit" },
+    { wert: "zfh", text: "Zweifamilienhaus" },
+    { wert: "mfh", text: "Mehr als 2 Wohneinheiten" },
+  ],
+  gebaeudeklasse: ["1", "2", "3"].map((k) => ({ wert: k, text: `Klasse ${k}` })),
+};
+
+/**
+ * Höchster LDEN aus dem Text der Lärmkartierung („Straße LDEN 55 bis 60 dB(A)“, „Straße LDEN 58 dB(A), LNight 49 dB(A);
+ * Schiene LDEN 61 dB(A)“, „LDEN über 75 dB(A)“). Bei einer Spanne zählt die Obergrenze, „über N“ ist unendlich. Kein LDEN: null.
+ */
+export function ldenAus(wert: string | null | undefined): number | null {
+  if (!wert) return null;
+  const pegel = [...wert.matchAll(/LDEN\s+(über\s+)?(?:\d+(?:[.,]\d+)?\s+bis\s+)?(\d+(?:[.,]\d+)?)\s*dB/g)].map((m) => (m[1] ? Infinity : Number(m[2].replace(",", "."))));
+  return pegel.length ? Math.max(...pegel) : null;
+}
+
+/** Lärmpegelbereich „1“ bis „5“ zum Pegel; ohne Pegel oder über 75 dB (im Formular kein Kästchen): null. */
+export function laermpegelAus(wert: string | null | undefined): string | null {
+  const db = ldenAus(wert);
+  if (db === null) return null;
+  const i = LAERMPEGEL_GRENZEN_DB.findIndex((g) => db <= g);
+  return i < 0 ? null : String(i + 1);
+}
+
+/**
+ * Vorschlag der Gebäudeklasse aus dem Haustyp. ANNAHME (Besprechung: „Einfamilienhaus meist Klasse 1“): freistehende Ein- und
+ * Zweifamilienhäuser Klasse 1, mehr als zwei Wohneinheiten Klasse 3. Doppelhaushälften (Klasse 2) kennt der Haustyp nicht.
+ */
+export function gebaeudeklasseAus(haustyp: string | null | undefined): string | null {
+  if (haustyp === "efh" || haustyp === "efh_einlieger" || haustyp === "zfh") return "1";
+  return haustyp === "mfh" ? "3" : null;
+}
+
+/** Ist aus der Standortanalyse schon etwas übernommen? Von Hand gewählte Angaben (Haustyp, B-Plan …) und die Wasserhärte zählen nicht. */
+export const hatStandortwerte = (angaben: Record<string, StandortWert> | undefined): boolean => !!angaben && THEMEN.some((t) => angaben[t]);
+
+/** Von Hand gewählte Angabe als gespeicherter Wert. */
+export function angabeWert(thema: AngabeThema, wert: string, quelle: string | null = null): StandortWert {
+  const text = ANGABE_AUSWAHL[thema].find((a) => a.wert === wert)?.text ?? wert;
+  return { wert, anzeige: text, quelle, abgerufenAm: null, geaendert: !quelle };
+}
+
 export interface Zeile {
   thema: Thema;
   gewaehlt: boolean;
@@ -55,6 +125,12 @@ export function uebernahme(ergebnisse: Ergebnis[], zeilen: Zeile[], bisher: Reco
     const geaendert = wert !== e.wert;
     const auswahl = AUSWAHL[z.thema]?.find((a) => a.wert === wert)?.text;
     out[z.thema] = { wert, anzeige: geaendert ? (auswahl ?? wert) : (e.anzeige ?? wert), quelle: e.quelle, abgerufenAm: e.abgerufenAm, geaendert };
+  }
+  // Lärmpegelbereich aus der Lärmkartierung, solange keiner gewählt ist. Ohne kartierten Pegel bleibt er leer (nichts ankreuzen).
+  const laerm = ergebnisse.find((x) => x.thema === "laerm");
+  const bereich = laerm?.status === "ermittelt" ? laermpegelAus(laerm.wert) : null;
+  if (bereich && !out.laermpegel) {
+    out.laermpegel = { wert: bereich, anzeige: `${ROEMISCH[Number(bereich) - 1]} (bis ${LAERMPEGEL_GRENZEN_DB[Number(bereich) - 1]} dB), aus der Lärmkartierung: ${laerm!.anzeige ?? laerm!.wert}`, quelle: laerm!.quelle, abgerufenAm: laerm!.abgerufenAm, geaendert: false };
   }
   return out;
 }
