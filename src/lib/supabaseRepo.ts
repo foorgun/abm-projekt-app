@@ -14,6 +14,8 @@ import { todayIso } from "./format";
 import type { DetailAntwort, Fehler as SchornsteinfegerFehler, SuchAntwort } from "./planungsprotokoll/schornsteinfeger";
 import type { VersorgerAntwort, VersorgerFehler } from "./planungsprotokoll/versorger";
 import type { StandortAntwort, StandortFehler } from "./planungsprotokoll/standort";
+import { istPhotonUrl } from "../../supabase/functions/standort-analyse/logic";
+import { PHOTON_RUNDEN, photonHolen } from "./planungsprotokoll/photon";
 import type { LaermKarteAntwort } from "./planungsprotokoll/laermNachweis";
 import { EINVERSTAENDNIS_ORDNER } from "./einverstaendnis/daten";
 import { BAUGRUND_ORDNER } from "./baugrundauftrag/daten";
@@ -1220,12 +1222,27 @@ export function createSupabaseRepo(): Repo {
     async standortAnalyse(projectId) {
       requireStaff();
       const nichtErreichbar: StandortFehler = { ok: false, code: "error", message: "Die Standortanalyse ist gerade nicht erreichbar. Ist die Funktion standort-analyse eingerichtet? Sonst bitte später erneut versuchen." };
-      const { data, error } = await sb.functions.invoke("standort-analyse", { body: { projectId } }).catch(() => ({ data: null, error: {} }));
-      if (error) {
-        const res = await (error as { context?: Response }).context?.json?.().catch(() => null);
-        return res && typeof res === "object" && res.ok === false && typeof res.message === "string" ? (res as StandortFehler) : nichtErreichbar;
+      // Die Adresssuche (Photon) sperrt die Server von Supabase. Deshalb nennt die Funktion die Photon-Adresse, die sie braucht,
+      // der Browser holt sie (Büro-Anschluss, erlaubt CORS) und gibt die Antwort mit. Höchstens drei Suchen je Adresse.
+      const photon: Record<string, string> = {};
+      for (let runde = 0; runde <= PHOTON_RUNDEN; runde++) {
+        const { data, error } = await sb.functions.invoke("standort-analyse", { body: { projectId, photon } }).catch(() => ({ data: null, error: {} }));
+        let res: unknown = data;
+        if (error) {
+          res = await (error as { context?: Response }).context?.json?.().catch(() => null);
+          if (!(res && typeof res === "object" && (res as StandortFehler).ok === false && typeof (res as StandortFehler).message === "string")) return nichtErreichbar;
+        }
+        const fehler = res as StandortFehler | null;
+        if (fehler && fehler.ok === false) {
+          if (fehler.code !== "photon_noetig" || typeof fehler.photonUrl !== "string" || !istPhotonUrl(fehler.photonUrl) || runde === PHOTON_RUNDEN) return fehler;
+          const antwort = await photonHolen(fehler.photonUrl);
+          if (!antwort.ok) return antwort.fehler;
+          photon[fehler.photonUrl] = antwort.text;
+          continue;
+        }
+        return res && typeof res === "object" && (res as StandortAntwort).ok === true && Array.isArray((res as StandortAntwort).ergebnisse) ? (res as StandortAntwort) : nichtErreichbar;
       }
-      return data && typeof data === "object" && (data as StandortAntwort).ok === true && Array.isArray((data as StandortAntwort).ergebnisse) ? (data as StandortAntwort) : nichtErreichbar;
+      return nichtErreichbar;
     },
 
     async saveStandortAngaben(projectId, angaben) {

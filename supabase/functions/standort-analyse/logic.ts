@@ -93,7 +93,9 @@ export interface StandortAntwort {
 
 export interface StandortFehler {
   ok: false;
-  code: "forbidden" | "limit" | "fehlende_angaben" | "bundesland_nicht_unterstuetzt" | "adresse_nicht_gefunden" | "bundesland_passt_nicht" | "error";
+  code: "forbidden" | "limit" | "fehlende_angaben" | "bundesland_nicht_unterstuetzt" | "adresse_nicht_gefunden" | "bundesland_passt_nicht" | "photon_noetig" | "error";
+  /** Bei `photon_noetig`: diese Adresse soll der Browser abrufen und die Antwort im nächsten Aufruf unter `photon` mitgeben. */
+  photonUrl?: string;
   message: string;
   /** Bei fehlende_angaben: was fehlt und wo es einzutragen ist */
   fehlt?: string[];
@@ -325,6 +327,29 @@ const HE_LAERM = "https://umweltatlas.hessen.de/arcgis/rest/services/laerm/laerm
 const BW_LAERM = "https://rips-gdi.lubw.baden-wuerttemberg.de/arcgis/rest/services/wfs/Umgebungslaermkartierung_Strassenenverkehrslaerm_24_Stunden/MapServer/0/query";
 const BFS_WMS = "https://www.imis.bfs.de/ogc/opendata/wms";
 const PHOTON = "https://photon.komoot.io/api/";
+export const istPhotonUrl = (url: string) => url.startsWith(PHOTON);
+
+/**
+ * Photon sperrt seit Ende November 2026 die Netzbereiche von Supabase (HTTP 403, auch aus Frankfurt; Nominatim ebenso). Deshalb
+ * ruft der Browser der Mitarbeiterin Photon ab: Fehlt einer Photon-Antwort im Aufruf, wirft `holen` diesen Fehler, die Analyse
+ * antwortet mit `photon_noetig` und der Adresse, der Browser holt sie und ruft noch einmal auf (höchstens drei Suchen je Adresse).
+ */
+export class PhotonNoetig extends Error {
+  constructor(public readonly url: string) {
+    super("Photon-Antwort fehlt");
+  }
+}
+
+/** Die vom Browser mitgegebenen Photon-Antworten lesen: nur Photon-Adressen, nur Text, höchstens je 200 kB. */
+export function parsePhotonAntworten(body: unknown): Record<string, string> {
+  const roh = (body as { photon?: unknown } | null)?.photon;
+  const out: Record<string, string> = {};
+  if (!roh || typeof roh !== "object") return out;
+  for (const [url, text] of Object.entries(roh as Record<string, unknown>)) {
+    if (istPhotonUrl(url) && typeof text === "string" && text.length <= 200_000) out[url] = text;
+  }
+  return out;
+}
 const HOEHE = "https://api.opentopodata.org/v1/eudem25m";
 const GFZ = "https://ebz.gfz-potsdam.de/index_ug_cms.php";
 const GFZ_SEITE = "https://www.gfz.de/din4149-erdbebenzonenabfrage";
@@ -810,16 +835,18 @@ export async function analysieren(a: Anfrage, d: Dienste): Promise<StandortAntwo
   // Ohne PLZ am Projekt soll die Suche sie liefern: ältere Einträge ohne das Feld werden neu gesucht
   if (standort && !a.plz && standort.plz === undefined) standort = undefined;
   if (!standort) {
-    if (!(await limitPruefen())) return limitFehler;
     let neu: Standort | null;
     try {
       neu = await geokodieren(a, d);
     } catch (e) {
+      // Die Photon-Antworten holt der Browser: ohne sie zählt der Aufruf nicht gegen das Limit
+      if (e instanceof PhotonNoetig) return { ok: false, code: "photon_noetig", message: "Die Adresssuche braucht eine neuere Fassung der App. Bitte die Seite neu laden.", photonUrl: e.url };
       const grund = e instanceof Error ? e.message : "unbekannt";
       console.error(`standort-analyse: Geokodierung: ${grund}`);
       return { ok: false, code: "error", message: `Die Adresssuche (Photon, OpenStreetMap) ist gerade nicht erreichbar (${grund}). Bitte später erneut versuchen.` };
     }
     if (!neu) return { ok: false, code: "adresse_nicht_gefunden", message: `Die Adresse „${adresseText(a)}“ wurde nicht gefunden. Bitte Bauort und Bauadresse in der Übersicht prüfen.` };
+    if (!(await limitPruefen())) return limitFehler;
     standort = neu;
     await d.cacheSchreiben({ schluessel: adrKey, thema: "geokodierung", wert: standort, abgerufenAm: iso, gueltigBis: gueltigBis("geokodierung") });
   }

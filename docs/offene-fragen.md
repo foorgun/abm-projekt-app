@@ -135,7 +135,7 @@ Nicht geraten, sondern gesammelt. Antworten bitte direkt hier eintragen.
 - **Lizenz:** Lärmdienst HLNUG (`laerm_oden`) und die UIS-Nutzungsvereinbarung der LUBW regeln automatische Abfragen nicht ausdrücklich. Der LUBW-Lärmdienst (Straßenverkehr) nennt gar keine Lizenz. Bei HLNUG und LUBW nachfragen?
 - **Lärm BW in großen Städten:** Für Ulm und Stuttgart liefert der LUBW-Dienst keine Werte; die App zeigt dann „Kein kartierter Straßenlärm“ mit Hinweis. Braucht es dort die Lärmkarten der Städte?
 - **Automatisch ermitteln:** Beim Öffnen des Reiters startet die Analyse von selbst, solange nichts übernommen ist. Erwünscht, oder lieber nur auf Klick?
-- **Adresssuche:** Photon läuft ohne Zusage (Fair Use). Reicht das, oder später ein Dienst mit Vertrag?
+- **Adresssuche:** Photon läuft ohne Zusage (Fair Use) und sperrt seit Ende November 2026 die Server von Supabase; seit 03.12.2026 ruft deshalb der Browser Photon ab (`docs/standort-analyse.md`). Reicht das, oder später ein Dienst mit Vertrag (z. B. Geoapify oder OpenCage, beide Deutschland, mit AVV)?
 - **Höhe:** Öffentliche API von Open Topo Data ohne Zusage und ohne Nutzungsbedingungen. Reicht das, oder später auf das DGM des BKG wechseln?
 
 ## Zur Einverständniserklärung / Vollmacht (Migration 0028)

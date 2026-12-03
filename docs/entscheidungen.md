@@ -1073,3 +1073,16 @@ Bisher galt für alle Bauherren eine Anschrift, die von Bauherr 1 (0013, 0024).
   eingetragen.
 - **Reihenfolge beim Ausrollen: erst die Migration, dann das Frontend.** Die Abfrage der Kontaktdaten nennt die neue Spalte;
   ohne 0033 schlägt das Laden der Bauherren fehl.
+
+## Adresssuche aus dem Browser; App lädt sich nach Updates neu (03.12.2026)
+
+- **Photon sperrt Supabase.** Ein Projekt in BW bekam keine Gemeinde, PLZ und Erdbebenzone mehr: Die Adresssuche Photon
+  antwortet den Edge Functions seit Ende November mit HTTP 403 (auch aus Frankfurt), Nominatim ebenso; alle anderen
+  Dienste gehen. Entschieden mit ABM: **Der Browser holt die Photon-Antworten** (Büro-Anschluss, CORS erlaubt), die
+  Funktion wertet sie wie bisher aus (`photon_noetig` → Abruf → erneuter Aufruf, höchstens drei Runden). Kein neuer
+  Anbieter, kein Schlüssel, gleicher Datenfluss wie zuvor, zusätzlich sieht komoot die Büro-IP. Nicht gewählt: Dienst mit
+  API-Schlüssel (neuer Anbieter, AVV) und Proxy über Cloudflare (mehr Infrastruktur, Sperre ungewiss). Details in
+  `docs/standort-analyse.md`.
+- **Nach einem Update einmal neu laden.** Ein Browser mit der alten Seite bekam nach dem Deploy „Failed to fetch
+  dynamically imported module“ (die Dateinamen tragen Prüfsummen). `main.tsx` lädt die Seite bei diesem Fehler einmal
+  neu (Merker im sessionStorage gegen Schleifen).

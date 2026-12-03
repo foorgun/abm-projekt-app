@@ -4,6 +4,7 @@ import {
   adressSchluessel,
   analysieren,
   anfrageAusProjekt,
+  PhotonNoetig,
   ausnahmeTrifft,
   CACHE_TAGE,
   erdbebenZone,
@@ -570,11 +571,26 @@ describe("Analyse", () => {
     expect(von("radon").hinweis).toMatch(/nicht abrufbar/);
   });
 
-  it("Tageslimit erreicht: keine Abfrage an die Dienste", async () => {
+  it("Tageslimit erreicht: keine Abfrage an die Dienste (die Adresssuche kommt vom Browser und zählt nicht)", async () => {
     const { d, hol } = aufbau(antworten, false);
     const r = await analysieren(ANFRAGE, d);
     expect(r).toMatchObject({ ok: false, code: "limit" });
-    expect(hol).not.toHaveBeenCalled();
+    expect(hol.mock.calls.map(([u]) => u).every((u) => u.includes("photon.komoot"))).toBe(true);
+  });
+
+  it("Photon-Antwort fehlt: Aufruf nennt die Adresse für den Browser, zählt nicht gegen das Limit, speichert nichts", async () => {
+    const a = aufbau((u) => {
+      if (u.includes("photon.komoot")) throw new PhotonNoetig(u);
+      return antworten(u);
+    });
+    const r = await analysieren(ANFRAGE, a.d);
+    expect(r).toMatchObject({ ok: false, code: "photon_noetig" });
+    expect(!r.ok && r.photonUrl).toMatch(/^https:\/\/photon\.komoot\.io\/api\/\?q=Marienplatz/);
+    expect(a.limit).not.toHaveBeenCalled();
+    expect(a.cache.size).toBe(0);
+    // Mit der Antwort des Browsers läuft die Analyse wie zuvor
+    const { r: voll } = await ergebnis(ANFRAGE, aufbau().d);
+    expect(voll.genauigkeit).toBe("haus");
   });
 
   it("Tageslimit erreicht, aber alles im Cache: Antwort kommt trotzdem", async () => {
