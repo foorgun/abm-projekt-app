@@ -63,6 +63,17 @@ async function seitenText(bytes: Uint8Array): Promise<string> {
   return `${seiten}|` + tc.items.map((i) => ("str" in i ? i.str : "")).join(" ");
 }
 
+/**
+ * Abstand des untersten Textes vom Blattrand in Punkt: Unter 0 stünde Text außerhalb der Seite, unter etwa 40 im Rand,
+ * den übliche Drucker nicht mehr ausgeben.
+ */
+async function untersterText(bytes: Uint8Array): Promise<number> {
+  const doc = await pdfjs.getDocument({ data: new Uint8Array(bytes), verbosity: 0, isEvalSupported: false }).promise;
+  const tc = await (await doc.getPage(1)).getTextContent();
+  await doc.destroy();
+  return Math.min(...tc.items.map((i) => ("transform" in i ? i.transform[5] : Infinity)));
+}
+
 describe("Werte der Einverständniserklärung", () => {
   it("füllt alle Felder aus Projekt, Bauherr, Architekt und Bürodaten", () => {
     const d = einverstaendnisDaten(dataset(), "p1", "2026-10-21");
@@ -85,6 +96,21 @@ describe("Werte der Einverständniserklärung", () => {
     expect(bauherrschaftZeile(bauherrPersonen(alt))).toBe("Eva Alt und Max Alt");
     expect(bauherrschaftZeile([])).toBeNull();
     expect(aufzaehlen(["A", "B", "C"])).toBe("A, B und C");
+  });
+
+  it("eigene Anschrift von Bauherr 2: eigener Block im Kopf, die übrigen bleiben zusammen", () => {
+    const kontakt: BauherrContact = { ...KONTAKT, address2: "Ahornweg 4, 89073 Ulm" };
+    const d = einverstaendnisDaten(dataset({ kontakt }), "p1", TODAY);
+    expect(d.bauherrschaft).toEqual({ namen: "Lena Sommer", strasse: "Birkenweg 3", plzOrt: "72000 Musterstadt" });
+    expect(d.bauherrschaft2).toEqual({ namen: "Tim Sommer", strasse: "Ahornweg 4", plzOrt: "89073 Ulm" });
+    // Unterschriften und Vollmachtstext nennen weiter alle Bauherren
+    expect(d.personen).toEqual(["Lena Sommer", "Tim Sommer"]);
+    expect(fehlendeAngaben(d)).toEqual([]);
+    // ohne PLZ steht alles in der Straße; ohne eigene Anschrift kein zweiter Block
+    expect(einverstaendnisDaten(dataset({ kontakt: { ...kontakt, address2: "Postfach 12" } }), "p1", TODAY).bauherrschaft2).toEqual({ namen: "Tim Sommer", strasse: "Postfach 12", plzOrt: null });
+    expect(einverstaendnisDaten(dataset(), "p1", TODAY).bauherrschaft2).toBeNull();
+    // Anschrift ohne Namen von Bauherr 2: kein eigener Block
+    expect(einverstaendnisDaten(dataset({ kontakt: { ...kontakt, vorname2: null, nachname2: null, name2: null } }), "p1", TODAY).bauherrschaft2).toBeNull();
   });
 
   it("Ort des Grundstücks: Ortsteil mit Bindestrich, nicht doppelt", () => {
@@ -232,9 +258,23 @@ describe("PDF", () => {
 
   it("vier Bauherren passen auf eine Seite", async () => {
     const d: EinverstaendnisDaten = { ...einverstaendnisDaten(dataset(), "p1", TODAY), personen: ["A Eins", "B Zwei", "C Drei", "D Vier"] };
-    const text = await seitenText(await erzeugeEinverstaendnis({ daten: d, schrift: SCHRIFT, schriftFett: FETT }));
+    const bytes = await erzeugeEinverstaendnis({ daten: d, schrift: SCHRIFT, schriftFett: FETT });
+    const text = await seitenText(bytes);
     expect(text.startsWith("1|")).toBe(true);
     expect(text).toContain("D Vier");
+    expect(await untersterText(bytes)).toBeGreaterThan(40);
+  });
+
+  it("eigene Anschrift von Bauherr 2 im Kopf; auch mit vier Bauherren bleibt alles auf der Seite", async () => {
+    const d: EinverstaendnisDaten = {
+      ...einverstaendnisDaten(dataset({ kontakt: { ...KONTAKT, address2: "Ahornweg 4, 89073 Ulm" } }), "p1", TODAY),
+      personen: ["A Eins", "B Zwei", "C Drei", "D Vier"],
+    };
+    const bytes = await erzeugeEinverstaendnis({ daten: d, schrift: SCHRIFT, schriftFett: FETT });
+    const text = await seitenText(bytes);
+    expect(text.startsWith("1|")).toBe(true);
+    for (const teil of ["Lena Sommer", "Birkenweg 3", "72000 Musterstadt", "Tim Sommer", "Ahornweg 4", "89073 Ulm", "D Vier"]) expect(text, teil).toContain(teil);
+    expect(await untersterText(bytes)).toBeGreaterThan(40);
   });
 });
 

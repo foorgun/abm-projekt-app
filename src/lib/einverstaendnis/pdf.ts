@@ -103,8 +103,9 @@ export async function erzeugeEinverstaendnis({ daten: d, schrift, schriftFett }:
   const page = doc.addPage([A4.w, A4.h]);
   const s = new Schreiber(page, normal, fett);
 
-  // Kopf
-  s.block("Bauherrschaft:", [d.bauherrschaft.namen, d.bauherrschaft.strasse, d.bauherrschaft.plzOrt], SPALTE_KOPF);
+  // Kopf. Hat Bauherr 2 eine eigene Anschrift, steht er mit Namen und Anschrift darunter (selten).
+  const zweiter = d.bauherrschaft2 ? [d.bauherrschaft2.namen, d.bauherrschaft2.strasse, d.bauherrschaft2.plzOrt] : [];
+  s.block("Bauherrschaft:", [d.bauherrschaft.namen, d.bauherrschaft.strasse, d.bauherrschaft.plzOrt, ...zweiter], SPALTE_KOPF);
   s.block("Bauvorhaben:", [d.bauvorhaben], SPALTE_KOPF);
   s.block("Baugrundstück:", [d.grundstueck.plzOrt, d.grundstueck.strasse, d.grundstueck.flurstueck ? `Flst.-Nr.: ${d.grundstueck.flurstueck}` : null], SPALTE_KOPF, { nachher: 0 });
   s.linie(RAND_LINKS, A4.w - RAND_RECHTS, s.y + 4);
@@ -142,7 +143,8 @@ export async function erzeugeEinverstaendnis({ daten: d, schrift, schriftFett }:
       s.y -= i === zeilen.length - 1 ? 18 : 13;
     });
   }
-  s.y -= 70;
+  // Der höhere Kopf (eigene Anschrift von Bauherr 2) geht von diesem Abstand ab: Die Erklärung bleibt auf einer Seite
+  s.y -= 70 - zweiter.length * 13;
 
   // Datum
   s.text("Aufgestellt:", RAND_LINKS);

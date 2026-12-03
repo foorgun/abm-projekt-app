@@ -91,6 +91,8 @@ export interface BauherrInput {
   nachname2?: string | null;
   phone2?: string | null;
   email2?: string | null;
+  /** Eigene Anschrift von Bauherr 2, einzeilig wie `address` (Migration 0033). */
+  address2?: string | null;
   name3?: string | null;
   vorname3?: string | null;
   nachname3?: string | null;

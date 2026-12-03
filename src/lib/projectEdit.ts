@@ -39,6 +39,7 @@ export const BAUHERR_LABEL: Record<keyof BauherrInput, string> = {
   nachname2: "Nachname (Bauherr 2)",
   phone2: "Telefon (Bauherr 2)",
   email2: "E-Mail (Bauherr 2)",
+  address2: "Anschrift (Bauherr 2)",
   name3: "Bauherr 3",
   vorname3: "Vorname (Bauherr 3)",
   nachname3: "Nachname (Bauherr 3)",
@@ -61,7 +62,7 @@ export const BAUHERR_LABEL: Record<keyof BauherrInput, string> = {
 };
 
 /** Weitere Bauherren und Felder, die erst mit dem Planungsprotokoll kamen: nicht genannt = unverändert. */
-const OPTIONAL_BAUHERR: (keyof BauherrInput)[] = ["vorname", "nachname", "vorname2", "nachname2", "vorname3", "nachname3", "vorname4", "nachname4", "name2", "phone2", "email2", "name3", "phone3", "email3", "name4", "phone4", "email4", "street", "postalCode", "city", "mobile", "siteStreet", "sitePostalCode", "siteCity", "siteDistrict", "siteState"];
+const OPTIONAL_BAUHERR: (keyof BauherrInput)[] = ["vorname", "nachname", "vorname2", "nachname2", "vorname3", "nachname3", "vorname4", "nachname4", "name2", "phone2", "email2", "address2", "name3", "phone3", "email3", "name4", "phone4", "email4", "street", "postalCode", "city", "mobile", "siteStreet", "sitePostalCode", "siteCity", "siteDistrict", "siteState"];
 
 export const PARTY_LABEL: Record<PartyRole, string> = {
   vermesser: "Vermesser",
@@ -180,6 +181,7 @@ export function planProjectUpdate(
     nachname2: contact?.nachname2 ?? null,
     phone2: contact?.phone2 ?? null,
     email2: contact?.email2 ?? null,
+    address2: contact?.address2 ?? null,
     name3: contact?.name3 ?? null,
     vorname3: contact?.vorname3 ?? null,
     nachname3: contact?.nachname3 ?? null,

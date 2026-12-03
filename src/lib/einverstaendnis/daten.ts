@@ -66,6 +66,11 @@ export const BETREFF = "Einreichung Bauantrag, Führung Schriftverkehr und Entge
 
 export interface EinverstaendnisDaten {
   bauherrschaft: { namen: string | null; strasse: string | null; plzOrt: string | null };
+  /**
+   * Zweiter Block im Kopf: nur, wenn für Bauherr 2 eine eigene Anschrift eingetragen ist (selten, Migration 0033).
+   * Dann steht Bauherr 2 nicht mehr in `bauherrschaft`, sondern hier mit seiner Anschrift.
+   */
+  bauherrschaft2: { namen: string; strasse: string | null; plzOrt: string | null } | null;
   bauvorhaben: string | null;
   grundstueck: { plzOrt: string | null; strasse: string | null; flurstueck: string | null };
   entwurfsverfasser: { name: string | null; anrede: "Herr" | "Frau" | null; titel: string | null; anschrift: string | null; tel: string | null; email: string | null };
@@ -90,6 +95,8 @@ export function aufzaehlen(teile: string[]): string {
 }
 
 interface Person {
+  /** Der wievielte Bauherr (1 bis 4) */
+  nr: number;
   vorname: string | null;
   nachname: string | null;
   voll: string;
@@ -105,12 +112,12 @@ export function bauherrPersonen(contact: BauherrContact | null): Person[] {
     [contact.vorname4, contact.nachname4, contact.name4],
   ];
   const out: Person[] = [];
-  for (const [v, n, name] of roh) {
+  roh.forEach(([v, n, name], i) => {
     const vorname = clean(v);
     const nachname = clean(n);
     const voll = join([vorname, nachname], " ") ?? clean(name);
-    if (voll) out.push({ vorname, nachname, voll });
-  }
+    if (voll) out.push({ nr: i + 1, vorname, nachname, voll });
+  });
   return out;
 }
 
@@ -135,15 +142,20 @@ export function plzOrtMitOrtsteil(plz: string | null | undefined, ort: string | 
   return join([plz, ortVoll], " ");
 }
 
-/** Wohnanschrift: getrennte Felder vor der alten Zeile ("Straße 1, 12345 Ort"). */
+/** Einzeilige Anschrift ("Straße 1, 12345 Ort") in Straße und "PLZ Ort" teilen; ohne PLZ steht alles in der Straße. */
+function anschriftZeile(zeile: string | null | undefined): { strasse: string | null; plzOrt: string | null } {
+  const m = clean(zeile)?.match(/^(?:(.*?)[,\s]+)?(\d{5})\s+(.+)$/);
+  if (m) return { strasse: clean(m[1]?.replace(/,\s*$/, "")), plzOrt: `${m[2]} ${clean(m[3])}` };
+  return { strasse: clean(zeile), plzOrt: null };
+}
+
+/** Wohnanschrift von Bauherr 1 (gilt auch für Bauherr 2 bis 4): getrennte Felder vor der alten Zeile. */
 function wohnanschrift(contact: BauherrContact | null): { strasse: string | null; plzOrt: string | null } {
   if (!contact) return { strasse: null, plzOrt: null };
   if (clean(contact.street) || clean(contact.postalCode) || clean(contact.city)) {
     return { strasse: clean(contact.street), plzOrt: join([contact.postalCode, contact.city], " ") };
   }
-  const m = clean(contact.address)?.match(/^(?:(.*?)[,\s]+)?(\d{5})\s+(.+)$/);
-  if (m) return { strasse: clean(m[1]?.replace(/,\s*$/, "")), plzOrt: `${m[2]} ${clean(m[3])}` };
-  return { strasse: clean(contact.address), plzOrt: null };
+  return anschriftZeile(contact.address);
 }
 
 function grundstueck(contact: BauherrContact | null, project: Project) {
@@ -175,8 +187,12 @@ export function einverstaendnisDaten(data: Pick<Dataset, "projects" | "bauherren
   const contact = data.bauherren.find((b) => b.projectId === projectId) ?? null;
   const personen = bauherrPersonen(contact);
   const wahl = entwurfsverfasserWaehlen(project, data.team, contact);
+  // Eigene Anschrift von Bauherr 2 (selten): Dann steht er mit eigenem Block im Kopf, die anderen bleiben zusammen
+  const zweiter = clean(contact?.address2) ? (personen.find((p) => p.nr === 2) ?? null) : null;
+  const erste = zweiter ? personen.filter((p) => p.nr !== 2) : personen;
   return {
-    bauherrschaft: { namen: bauherrschaftZeile(personen), ...wohnanschrift(contact) },
+    bauherrschaft: { namen: bauherrschaftZeile(erste), ...wohnanschrift(contact) },
+    bauherrschaft2: zweiter ? { namen: zweiter.voll, ...anschriftZeile(contact?.address2) } : null,
     bauvorhaben: clean(project.bauvorhaben),
     grundstueck: grundstueck(contact, project),
     entwurfsverfasser: entwurfsverfasser(wahl.mitglied, data.buero),

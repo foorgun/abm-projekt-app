@@ -45,7 +45,7 @@ export const COLS = {
   project_steps: "project_id, step_key, occurred_on",
   invoices: "id, project_id, label, amount_cents, trigger_step_key, status, due_on, sent_on, paid_on",
   bauherren:
-    "id, name, vorname, nachname, vorname2, nachname2, vorname3, nachname3, vorname4, nachname4, address, phone, email, building_address, name2, phone2, email2, name3, phone3, email3, name4, phone4, email4, street, postal_code, city, mobile, site_street, site_postal_code, site_city, site_district, site_state",
+    "id, name, vorname, nachname, vorname2, nachname2, vorname3, nachname3, vorname4, nachname4, address, phone, email, building_address, name2, phone2, email2, address2, name3, phone3, email3, name4, phone4, email4, street, postal_code, city, mobile, site_street, site_postal_code, site_city, site_district, site_state",
   project_parties: "project_id, role, name, contact, address, phone, mobile, email, fax",
   buero_daten: "name, anschrift, tel, mobil, email, gutachter_name, gutachter_anschrift, gutachter_tel, gutachter_mobil, gutachter_email",
   planungsprotokolle: "id, project_id, vorlage, variante, erstellt_von, erstellt_am, dokument_id",
@@ -177,6 +177,7 @@ export function toBauherrContacts(bauherren: Row[], projects: Row[]): BauherrCon
         vorname: b.vorname ?? null,
         nachname: b.nachname ?? null,
         name2: b.name2 ?? null,
+        address2: b.address2 ?? null,
         vorname2: b.vorname2 ?? null,
         nachname2: b.nachname2 ?? null,
         phone2: b.phone2 ?? null,

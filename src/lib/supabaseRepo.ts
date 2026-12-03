@@ -147,7 +147,7 @@ export function bauherrJson(input: BauherrInput): Record<string, string | null> 
   const b = namenErgaenzen(input);
   const v = (x: string | null | undefined) => x?.trim() || null;
   const out: Record<string, string | null> = { name: v(b.name), phone: v(b.phone), email: v(b.email), address: v(b.address), building_address: v(b.buildingAddress), name2: v(b.name2), phone2: v(b.phone2), email2: v(b.email2) };
-  // Getrennte Felder, Vor- und Nachnamen sowie dritter und vierter Bauherr nur, wenn genannt: fehlt ein Schlüssel, lässt die Datenbank den Wert stehen (Migrationen 0013, 0023, 0024)
+  // Getrennte Felder, Vor- und Nachnamen sowie dritter und vierter Bauherr nur, wenn genannt: fehlt ein Schlüssel, lässt die Datenbank den Wert stehen (Migrationen 0013, 0023, 0024, 0033)
   const extra: [keyof BauherrInput, string][] = [
     ["vorname", "vorname"],
     ["nachname", "nachname"],
@@ -157,6 +157,7 @@ export function bauherrJson(input: BauherrInput): Record<string, string | null> 
     ["nachname3", "nachname3"],
     ["vorname4", "vorname4"],
     ["nachname4", "nachname4"],
+    ["address2", "address2"],
     ["name3", "name3"],
     ["phone3", "phone3"],
     ["email3", "email3"],

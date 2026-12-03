@@ -314,7 +314,7 @@ export function createDemoRepo(today: string = todayIso(), opts: { delayMs?: num
       if (vermesser) db.parties.push({ projectId: p.id, role: "vermesser", name: vermesser, contact: null });
       const b = input.bauherr ? namenErgaenzen(input.bauherr) : input.bauherr;
       const val = (v: string | null | undefined) => v?.trim() || null;
-      const extra = b ? ([b.vorname, b.nachname, b.vorname2, b.nachname2, b.vorname3, b.nachname3, b.vorname4, b.nachname4, b.name3, b.phone3, b.email3, b.name4, b.phone4, b.email4, b.street, b.postalCode, b.city, b.mobile, b.siteStreet, b.sitePostalCode, b.siteCity, b.siteDistrict, b.siteState] as (string | null | undefined)[]) : [];
+      const extra = b ? ([b.vorname, b.nachname, b.vorname2, b.nachname2, b.vorname3, b.nachname3, b.vorname4, b.nachname4, b.address2, b.name3, b.phone3, b.email3, b.name4, b.phone4, b.email4, b.street, b.postalCode, b.city, b.mobile, b.siteStreet, b.sitePostalCode, b.siteCity, b.siteDistrict, b.siteState] as (string | null | undefined)[]) : [];
       if (b && (val(b.phone) || val(b.email) || val(b.address) || val(b.buildingAddress) || val(b.name) || val(b.name2) || val(b.phone2) || val(b.email2) || extra.some(val))) {
         db.bauherren.push({
           projectId: p.id,
@@ -330,6 +330,7 @@ export function createDemoRepo(today: string = todayIso(), opts: { delayMs?: num
           nachname2: val(b.nachname2),
           phone2: val(b.phone2),
           email2: val(b.email2),
+          address2: val(b.address2),
           name3: val(b.name3),
           vorname3: val(b.vorname3),
           nachname3: val(b.nachname3),

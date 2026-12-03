@@ -15,6 +15,10 @@ describe("weitereSichtbar", () => {
   it("leere Werte zählen nicht", () => {
     expect(weitereSichtbar({ name2: "", name3: null }, 0)).toBe(0);
   });
+  it("eine eigene Anschrift für Bauherr 2 hält den Block offen", () => {
+    expect(weitereSichtbar({ address2: "Weg 2, 89073 Ulm" }, 0)).toBe(1);
+    expect(weitereSichtbar({ address2: "" }, 0)).toBe(0);
+  });
 });
 
 describe("Vorname und Nachname", () => {
