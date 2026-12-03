@@ -6099,6 +6099,35 @@ li:first-child > .doc-card {
   padding-left: var(--sp-4);
 }
 
+/* Sprungziele aus dem Fenster: nicht unter der festen Kopfzeile landen */
+#pp-angaben,
+#pp-standort,
+#pp-bauvorhaben {
+  scroll-margin-top: 5rem;
+}
+
+/* Fehlende Angaben im Fenster: Grund links, Sprung zur Karte rechts */
+.pp-bericht ul.pp-offen {
+  display: grid;
+  gap: var(--sp-2);
+  padding-left: 0;
+  list-style: none;
+}
+
+.pp-offen li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-1) var(--sp-3);
+  padding-bottom: var(--sp-2);
+  border-bottom: 1px solid var(--border);
+}
+
+.pp-offen li > span:first-child {
+  flex: 1 1 18rem;
+}
+
 .pp-rollen {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

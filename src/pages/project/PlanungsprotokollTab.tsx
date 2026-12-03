@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { Download, FileCheck2, FilePen, FileText, Search, Wand2 } from "lucide-react";
+import { Download, FileCheck2, FilePen, FileText, Search } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useToast } from "../../components/Toast";
 import { BauvorhabenAngaben } from "./BauvorhabenAngaben";
@@ -15,7 +15,8 @@ import { dateiSpeichern, protokollErzeugen } from "../../lib/planungsprotokoll/e
 import { bauortPlzFehlt, bauortSchluessel, seite1Ermitteln, seite1Offen, type Seite1Ergebnis } from "../../lib/planungsprotokoll/seite1";
 import { bauadresseFuerSuche, kontaktAusDetails, QUELLE_HINWEIS, type Kandidat, type Passt, type SuchAntwort } from "../../lib/planungsprotokoll/schornsteinfeger";
 import { PROTOKOLL_ORDNER, VARIANTE_LABEL, VORLAGEN, VORLAGEN_LISTE, vorlageFuerFirma } from "../../lib/planungsprotokoll/vorlagen";
-import { feldStand, nochLeer } from "../../lib/planungsprotokoll/zuordnung";
+import { offenAnzahl, offenePunkte, ORT_TEXT, type OffenOrt, type OffenerPunkt } from "../../lib/planungsprotokoll/offen";
+import { feldStand } from "../../lib/planungsprotokoll/zuordnung";
 import { PARTY_LABEL } from "../../lib/projectEdit";
 import type { PartyInput, ProjectPatch } from "../../lib/repo";
 import { useSession } from "../../lib/session";
@@ -49,6 +50,8 @@ export function PlanungsprotokollTab({ project, data, contact }: { project: Proj
   const [fuellt, setFuellt] = useState(false);
   // Ergebnis der Suche und Fehlermeldungen stehen in einem Fenster, nicht mehr unter den Knöpfen (Wunsch ABM 03.12.2026)
   const [zeigt, setZeigt] = useState(false);
+  // Dateiname des zuletzt erstellten Protokolls (für das Fenster)
+  const [erstellt, setErstellt] = useState<string | null>(null);
   // Bericht der letzten Suche: bleibt beim Wechsel des Reiters und beim Neuladen sichtbar (je Projekt, nur in diesem Tab)
   const berichtKey = `abm-seite1-${project.id}`;
   const [bericht, setBerichtState] = useState<Seite1Bericht | null>(() => berichtLesen(berichtKey));
@@ -62,21 +65,17 @@ export function PlanungsprotokollTab({ project, data, contact }: { project: Proj
     }
   };
 
-  // Ein Knopf für Seite 1: alle Suchen zugleich, Treffer nur in leere Rollen, sofort gespeichert (Absprache 11.11.2026)
-  // `still`: Die Suche läuft innerhalb von „Planungsprotokoll erzeugen“; das Fenster öffnet erst am Ende dieses Vorgangs.
-  async function ausfuellen(still = false): Promise<Seite1Bericht | null> {
+  // Suche nach allem, was auf Seite 1 fehlt: alle Suchen zugleich, Treffer nur in leere Rollen, sofort gespeichert. Sie läuft
+  // nur innerhalb von „Planungsprotokoll erstellen“ (Wunsch ABM 03.12.2026: ein Knopf); das Ergebnis steht danach im Fenster.
+  async function suchen(): Promise<Seite1Bericht | null> {
     if (fuellt) return null;
     setFuellt(true);
-    setFehler(null);
     setBericht(null);
-    if (!still) setZeigt(false);
     const am = new Date().toISOString();
-    // Mit dieser Bauadresse wurde gesucht: Ändert sie sich, sucht „Planungsprotokoll erzeugen“ noch einmal
+    // Mit dieser Bauadresse wurde gesucht: Ändert sie sich, sucht „Planungsprotokoll erstellen“ noch einmal
     const adresse = bauortSchluessel(data, project.id);
     const merken = (b: Seite1Bericht) => {
       setBericht(b);
-      // Alles gefunden: Die Meldung reicht, das Fenster stört nur
-      if (!still && b.offen.length) setZeigt(true);
       return b;
     };
     try {
@@ -101,15 +100,10 @@ export function PlanungsprotokollTab({ project, data, contact }: { project: Proj
           offen.unshift(`Standortangaben nicht gespeichert: ${res.error}`);
         }
       }
-      if (offen.length !== e.offen.length) {
-        toast("Seite 1 nur teilweise gespeichert", "danger", offen[0]);
-        return merken({ am, eingetragen, offen, adresse });
-      }
-      toast(e.eingetragen.length ? "Seite 1 ausgefüllt" : "Seite 1: nichts Neues gefunden", "ok", `${e.eingetragen.length} eingetragen, ${e.offen.length} offen. Details über „Ergebnis anzeigen“.`);
+      if (offen.length !== e.offen.length) return merken({ am, eingetragen, offen, adresse });
       return merken({ am, eingetragen: e.eingetragen, offen: e.offen, adresse });
     } catch (e) {
       const m = e instanceof Error ? e.message : String(e);
-      toast("Seite 1 ausfüllen fehlgeschlagen", "danger", m);
       return merken({ am, eingetragen: [], offen: [`Suche abgebrochen: ${m}`], adresse });
     } finally {
       setFuellt(false);
@@ -118,51 +112,62 @@ export function PlanungsprotokollTab({ project, data, contact }: { project: Proj
 
   const daten = useMemo(() => protokollDaten(data, project.id), [data, project.id]);
   const stand = vorlage ? feldStand(vorlage, daten) : null;
-  const leer = vorlage ? nochLeer(vorlage, daten) : [];
+  // Was im Protokoll leer bleibt, obwohl die App es befüllen könnte: immer aus dem aktuellen Stand, damit die Liste im Fenster
+  // schrumpft, sobald etwas ergänzt ist
+  const angaben = data.standortAngaben.find((x) => x.projectId === project.id)?.angaben;
+  const offen = useMemo(() => (vorlage ? offenePunkte(vorlage, daten, angaben, bericht?.offen ?? []) : null), [vorlage, daten, angaben, bericht]);
 
-  // Ein Klick: Fehlt noch etwas, das die Suche liefern kann, läuft sie zuerst (einmal je Sitzung und Bauadresse, danach nur über
-  // den Knopf „Seite 1 ausfüllen“, damit ein nicht auffindbarer Versorger nicht bei jedem Erzeugen eine neue Websuche kostet).
+  // Ein Klick: Fehlt noch etwas, das die Suche liefern kann, läuft sie zuerst (einmal je Sitzung und Bauadresse, damit ein nicht
+  // auffindbarer Versorger nicht bei jedem Erstellen eine neue Websuche kostet; `neuSuchen` erzwingt sie aus dem Fenster heraus).
   // Ohne PLZ des Bauorts entsteht kein Protokoll: Ohne sie bleiben Versorger, Schornsteinfeger und Standortwerte leer.
-  async function erzeugen(variante: ProtokollVariante) {
+  async function erzeugen(variante: ProtokollVariante, neuSuchen = false) {
     if (!vorlage || busy) return;
     setBusy(variante);
     setFehler(null);
+    setErstellt(null);
     setZeigt(false);
-    // Am Ende des Vorgangs wird das Fenster geöffnet, wenn es etwas zu prüfen gibt (Fehler oder offene Angaben)
-    let meldung: string | null = null;
-    let frisch: Seite1Bericht | null = null;
+    // Das Fenster öffnet am Ende, wenn es etwas zu melden gibt: kein Protokoll, oder Angaben, die leer geblieben sind
+    let oeffnen = false;
     const melden = (m: string) => {
-      meldung = m;
+      oeffnen = true;
       setFehler(m);
     };
     try {
       let stand = data;
       let suche = bericht;
-      if ((!bericht || bericht.adresse !== bauortSchluessel(data, project.id)) && seite1Offen(data, project.id)) {
-        frisch = await ausfuellen(true);
-        suche = frisch;
+      if ((neuSuchen || !bericht || bericht.adresse !== bauortSchluessel(data, project.id)) && seite1Offen(data, project.id)) {
+        suche = await suchen();
         // `data` aus diesem Aufruf ist der Stand vor der Suche: für das PDF frisch laden
         stand = await repo.load(user);
       }
       const plzFehlt = bauortPlzFehlt(stand, project.id);
-      if (plzFehlt) return melden(`Kein Protokoll erzeugt: ${plzFehlt} Danach noch einmal „Planungsprotokoll erzeugen“.`);
-      const offen = suche?.offen.length ?? 0;
+      if (plzFehlt) return melden(plzFehlt);
       const datei = await protokollErzeugen(repo, stand, project, vorlage, variante);
       const res = await mutate((r) => r.savePlanungsprotokoll({ projectId: project.id, vorlage, variante, fileName: datei.fileName, blob: datei.blob }));
-      if (!res.ok) melden(res.error);
-      else toast(variante === "flach" ? "Flache Fassung erzeugt" : "Planungsprotokoll erzeugt", "ok", `${datei.fileName} liegt im Ordner „${PROTOKOLL_ORDNER}“.${offen ? ` ${offen} ${offen === 1 ? "Angabe ist" : "Angaben sind"} offen geblieben, siehe „Ergebnis anzeigen“.` : ""}`);
+      if (!res.ok) return melden(res.error);
+      setErstellt(datei.fileName);
+      const fehlt = offenAnzahl(offenePunkte(vorlage, protokollDaten(stand, project.id), stand.standortAngaben.find((x) => x.projectId === project.id)?.angaben, suche?.offen ?? []));
+      oeffnen = fehlt > 0;
+      toast(variante === "flach" ? "Flache Fassung erstellt" : "Planungsprotokoll erstellt", "ok", `${datei.fileName} liegt im Ordner „${PROTOKOLL_ORDNER}“.${fehlt ? ` ${fehlt} ${fehlt === 1 ? "Angabe fehlt" : "Angaben fehlen"} noch.` : ""}`);
     } catch (e) {
       melden(e instanceof Error ? e.message : String(e));
     } finally {
       setBusy(null);
-      if (meldung || frisch?.offen.length) setZeigt(true);
+      if (oeffnen) setZeigt(true);
     }
   }
+
+  // Aus dem Fenster zur Karte springen, in der sich die Angabe ergänzen lässt
+  const springen = (ort: OffenOrt) => {
+    setZeigt(false);
+    if (ort !== "uebersicht") setTimeout(() => document.getElementById(`pp-${ort}`)?.scrollIntoView({ behavior: "smooth", block: "start" }), 0);
+  };
+  const fehlt = offen ? offenAnzahl(offen) : 0;
 
   return (
     <div className="stack">
       <Card>
-        <CardHead title="Planungsprotokoll" sub="Seite 1 und die Standort-Kreuze werden befüllt; fehlende Behörden und Versorger sucht „Planungsprotokoll erzeugen“ zuerst selbst. Alles Weitere füllt ihr wie bisher im PDF aus." icon={<FileText size={16} />} />
+        <CardHead title="Planungsprotokoll" sub="Ein Klick: Die App sucht Behörden, Versorger und Standortwerte, füllt Seite 1 und die Kreuze und zeigt, was noch fehlt. Planungsentscheidungen füllt ihr wie bisher im PDF aus." icon={<FileText size={16} />} />
         <CardBody>
           <div className="pp-start">
             {auto ? (
@@ -182,7 +187,6 @@ export function PlanungsprotokollTab({ project, data, contact }: { project: Proj
             {stand && (
               <p className="pp-stand" role="status">
                 Vorbefüllt: <strong>{stand.gefuellt}</strong> von {stand.gesamt} Feldern bekommen einen Wert.
-                {leer.length > 0 && <span className="muted"> Noch leer: {leer.join(", ")}.</span>}
                 {!data.buero?.name && (
                   <span className="muted">
                     {" "}
@@ -200,48 +204,79 @@ export function PlanungsprotokollTab({ project, data, contact }: { project: Proj
               </p>
             )}
             <div className="pp-actions">
-              <Button icon={<Wand2 size={15} />} disabled={fuellt || !!busy} onClick={() => void ausfuellen()}>
-                {fuellt && !busy ? "Sucht … (bis zu einer Minute)" : "Seite 1 ausfüllen"}
+              <Button variant="primary" icon={<FilePen size={15} />} disabled={!vorlage || !!busy} onClick={() => void erzeugen("bearbeitbar")}>
+                {busy === "bearbeitbar" ? (fuellt ? "Sucht fehlende Angaben … (bis zu einer Minute)" : "Wird erstellt …") : "Planungsprotokoll erstellen"}
               </Button>
-              <Button variant="primary" icon={<FilePen size={15} />} disabled={!vorlage || !!busy || fuellt} onClick={() => void erzeugen("bearbeitbar")}>
-                {busy === "bearbeitbar" ? (fuellt ? "Sucht … (bis zu einer Minute)" : "Wird erzeugt …") : "Planungsprotokoll erzeugen"}
-              </Button>
-              <Button icon={<FileCheck2 size={15} />} disabled={!vorlage || !!busy || fuellt} onClick={() => void erzeugen("flach")}>
-                {busy === "flach" ? (fuellt ? "Sucht … (bis zu einer Minute)" : "Wird erzeugt …") : "Flache Fassung erzeugen"}
+              <Button icon={<FileCheck2 size={15} />} disabled={!vorlage || !!busy} onClick={() => void erzeugen("flach")}>
+                {busy === "flach" ? (fuellt ? "Sucht fehlende Angaben … (bis zu einer Minute)" : "Wird erstellt …") : "Flache Fassung erstellen"}
               </Button>
             </div>
-            {(bericht || fehler) && (
+            {!busy && (fehler || (erstellt && fehlt > 0)) && (
               <p className="pp-letzte" role="status">
-                <span>{fehler ? "Kein Protokoll erzeugt." : bericht ? `Suche von ${berichtZeit(bericht.am)}: ${bericht.eingetragen.length} eingetragen, ${bericht.offen.length} offen.` : ""}</span>
+                <span>{fehler ? "Kein Protokoll erstellt." : `Erstellt. ${fehlt} ${fehlt === 1 ? "Angabe fehlt" : "Angaben fehlen"} noch.`}</span>
                 <Button size="sm" onClick={() => setZeigt(true)}>
-                  Ergebnis anzeigen
+                  Anzeigen
                 </Button>
               </p>
             )}
             <p className="field-hint">
-              „Seite 1 ausfüllen“ sucht Gemeinde, Bauamt, Wasser, Abwasser, Strom und Schornsteinfeger und trägt sie in leere Felder ein; Vorhandenes bleibt unverändert. „Bearbeitbar“: die Felder bleiben im PDF ausfüllbar. „Flache Fassung“: die Werte sind eingebrannt, zum Versand. Jede Fassung wird neu im Ordner „{PROTOKOLL_ORDNER}“ abgelegt, nichts wird überschrieben.
+              „Bearbeitbar“: Die Felder bleiben im PDF ausfüllbar. „Flache Fassung“: Die Werte sind eingebrannt, zum Versand. Jede Fassung wird neu im Ordner „{PROTOKOLL_ORDNER}“ abgelegt, nichts wird überschrieben.
             </p>
           </div>
         </CardBody>
       </Card>
 
-      {zeigt && (bericht || fehler) && (
+      {zeigt && (fehler || offen) && (
         <Dialog
-          title={fehler ? "Kein Protokoll erzeugt" : "Ergebnis der Suche"}
+          title={fehler ? "Kein Protokoll erstellt" : fehlt ? `Protokoll erstellt, ${fehlt} ${fehlt === 1 ? "Angabe fehlt" : "Angaben fehlen"}` : "Protokoll erstellt"}
           onClose={() => setZeigt(false)}
           footer={
-            <Button variant="primary" onClick={() => setZeigt(false)}>
-              Schließen
-            </Button>
+            <>
+              {(fehler || offen?.seite1.some((x) => x.ort === "angaben")) && seite1Offen(data, project.id) && (
+                <Button icon={<Search size={15} />} onClick={() => void erzeugen("bearbeitbar", true)}>
+                  Noch einmal suchen und neu erstellen
+                </Button>
+              )}
+              <Button variant="primary" onClick={() => setZeigt(false)}>
+                Schließen
+              </Button>
+            </>
           }
         >
           <div className="pp-bericht">
-            {fehler && (
+            {fehler ? (
               <p className="form-error" role="alert">
                 {fehler}
               </p>
+            ) : (
+              erstellt && (
+                <p>
+                  <strong>{erstellt}</strong> liegt im Ordner „{PROTOKOLL_ORDNER}“. Diese Angaben konnte die App nicht befüllen:
+                </p>
+              )
             )}
-            {bericht && <BerichtInhalt bericht={bericht} />}
+            {offen && !fehler && (
+              <>
+                <OffenListe titel="Seite 1" punkte={offen.seite1} springen={springen} />
+                <OffenListe titel="Kreuze" punkte={offen.kreuze} springen={springen} />
+                {offen.hinweise.length > 0 && (
+                  <ul className="muted">
+                    {offen.hinweise.map((x) => (
+                      <li key={x}>{x}</li>
+                    ))}
+                  </ul>
+                )}
+                {offen.nebenbei.length > 0 && <p className="field-hint">Außerdem leer, oft zu Recht: {offen.nebenbei.join(", ")}.</p>}
+                {bericht && bericht.eingetragen.length > 0 && <p className="field-hint">Von der Suche neu eingetragen: {bericht.eingetragen.join("; ")}. Vorschläge aus Websuche und amtlichen Verzeichnissen, ohne Gewähr.</p>}
+              </>
+            )}
+            {fehler && bericht && bericht.offen.length > 0 && (
+              <ul className="muted">
+                {bericht.offen.map((x) => (
+                  <li key={x}>{x}</li>
+                ))}
+              </ul>
+            )}
           </div>
         </Dialog>
       )}
@@ -253,47 +288,37 @@ export function PlanungsprotokollTab({ project, data, contact }: { project: Proj
 
       <Versionen versionen={versionen} data={data} />
 
-      <AngabenForm project={project} data={data} contact={contact} />
+      <div id="pp-angaben">
+        <AngabenForm project={project} data={data} contact={contact} />
+      </div>
     </div>
   );
 }
 
-/** Zeitpunkt der Suche, kurz („03.12., 15:00“). */
-const berichtZeit = (am: string) => new Date(am).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
-
-/** Was die Suche eingetragen hat und was offen blieb (Inhalt des Fensters „Ergebnis der Suche“). */
-function BerichtInhalt({ bericht }: { bericht: Seite1Bericht }) {
+/** Eine Gruppe fehlender Angaben im Fenster: was, warum, und ein Sprung zur Karte, in der es sich ergänzen lässt. */
+function OffenListe({ titel, punkte, springen }: { titel: string; punkte: OffenerPunkt[]; springen: (ort: OffenOrt) => void }) {
+  if (!punkte.length) return null;
   return (
     <>
-      {bericht.eingetragen.length ? (
-        <>
-          <p>
-            <strong>Eingetragen und gespeichert</strong> <span className="muted">(Suche von {berichtZeit(bericht.am)} Uhr)</span>
-          </p>
-          <ul>
-            {bericht.eingetragen.map((x) => (
-              <li key={x}>{x}</li>
-            ))}
-          </ul>
-        </>
-      ) : (
-        <p>
-          <strong>Nichts Neues eingetragen</strong> <span className="muted">(Suche von {berichtZeit(bericht.am)} Uhr)</span>
-        </p>
-      )}
-      {bericht.offen.length > 0 && (
-        <>
-          <p>
-            <strong>Offen:</strong>
-          </p>
-          <ul className="muted">
-            {bericht.offen.map((x) => (
-              <li key={x}>{x}</li>
-            ))}
-          </ul>
-        </>
-      )}
-      <p className="field-hint">Bitte kurz prüfen (unten unter „Angaben für Seite 1“), dann das Planungsprotokoll erzeugen. Vorschläge aus Websuche und amtlichen Verzeichnissen, ohne Gewähr.</p>
+      <p>
+        <strong>{titel}</strong>
+      </p>
+      <ul className="pp-offen">
+        {punkte.map((x) => (
+          <li key={x.was}>
+            <span>
+              <strong>{x.was}:</strong> {x.grund}
+            </span>
+            {x.ort === "uebersicht" ? (
+              <span className="muted">{ORT_TEXT[x.ort]}</span>
+            ) : (
+              <Button size="sm" onClick={() => springen(x.ort)}>
+                {ORT_TEXT[x.ort]}
+              </Button>
+            )}
+          </li>
+        ))}
+      </ul>
     </>
   );
 }

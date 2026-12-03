@@ -136,7 +136,7 @@ export function feldwerte(vorlage: ProtokollVorlage, daten: ProtokollDaten): Rec
 // Die Wasserhärte (Schwabenhaus Seite 9, FB-22 Seite 8) liegt ebenfalls in standort_angaben, kommt aber aus der Versorgersuche.
 // Lärm: Der Text der Lärmkartierung hat kein Ziel; angekreuzt wird der daraus abgeleitete Lärmpegelbereich (`laermpegel`, standort.ts).
 // Bewusst ohne Ziel: Hochwasser (kein Feld
-// in den Vorlagen), Geländehöhe („Höhe über NN“ meint RFB/FFB des Gebäudes), Radon bei FB-22 (kein Feld) und das
+// in den Vorlagen), Geländehöhe („Höhe über NN“ meint RFB/FFB des Gebäudes) und das
 // Rich-Text-Feld der Wasserschutz-Auflagen.
 // ---------------------------------------------------------------------------
 
@@ -153,6 +153,9 @@ const FB22_ANKREUZ: Record<string, Record<string, Ankreuz | Ankreuz[]>> = {
   schneelast: { "1": kk("03"), "1a": kk("04"), "2": kk("05"), "2a": kk("06"), "3": kk("07") },
   erdbeben: { keine: kk("11"), "0": kk("12"), "1": kk("13"), "2": kk("14"), "3": kk("15") },
   wasserschutz: { keine: kk("16"), "1": kk("17"), "2": kk("18"), "3": kk("19") },
+  // Seite 2, „Liegt das Bauvorhaben in einem Radon-Vorsorgegebiet?“: Ja (2.23) und Nein (2.24). Die Kästchen haben im
+  // Feldinventar keine Zeilenbeschriftung und fehlten deshalb bis 03.12.2026. Der Wert „Bq/m³“ bleibt Handarbeit.
+  radon: { ja: kk("23"), nein: kk("24") },
   // Zeile „Entfernung zu Nord- und Ostsee“; Schwabenhaus fragt das nicht ab
   kueste: { unter30: kk("27"), ueber30: kk("28") },
   // Seite 8, „Wasserhärtebereich“: weich, mittel, hart, sehr hart (Wert aus der Versorgersuche, nicht aus der Standortanalyse)
@@ -234,10 +237,14 @@ export const ROLLE_LABEL: Record<ProtokollRolle, string> = {
   sonstige: "Sonstige",
 };
 
-/** Was auf Seite 1 dieser Vorlage noch leer bleibt, in Worten (für den Hinweis über den Knöpfen). */
-export function nochLeer(vorlage: ProtokollVorlage, d: ProtokollDaten): string[] {
-  const out: string[] = [];
-  if (!d.projektNr) out.push("Hausbau-Nr.");
+/** Was auf Seite 1 dieser Vorlage noch leer bleibt, in Worten. */
+export const nochLeer = (vorlage: ProtokollVorlage, d: ProtokollDaten): string[] => leereFelder(vorlage, d).map((f) => f.was);
+
+/** Leere Felder auf Seite 1 dieser Vorlage; bei Beteiligten mit der Rolle (für den Grund aus der Suche). */
+export function leereFelder(vorlage: ProtokollVorlage, d: ProtokollDaten): { was: string; rolle?: ProtokollRolle }[] {
+  const out: { was: string; rolle?: ProtokollRolle }[] = [];
+  const feld = (was: string) => out.push({ was });
+  if (!d.projektNr) feld("Hausbau-Nr.");
   const b = d.bauherr;
   for (const [v, l] of [
     [b.strasse, "Straße des Bauherrn"],
@@ -245,7 +252,7 @@ export function nochLeer(vorlage: ProtokollVorlage, d: ProtokollDaten): string[]
     [b.mobil, "Mobil des Bauherrn"],
     [b.mail, "E-Mail des Bauherrn"],
   ] as const)
-    if (!v) out.push(l);
+    if (!v) feld(l);
   const o = d.bauort;
   for (const [v, l] of [
     [o.strasse, "Bauort Straße"],
@@ -255,11 +262,11 @@ export function nochLeer(vorlage: ProtokollVorlage, d: ProtokollDaten): string[]
     [o.flurstueck, "Flur/Flurstück"],
     [o.bundesland, "Bundesland"],
   ] as const)
-    if (!v) out.push(l);
+    if (!v) feld(l);
   for (const r of ROLLEN_SEITE1[vorlage]) {
     // FB-22: eine Genehmigungsbehörde, Bauamt oder Gemeinde genügt
     if (r === "bauamt" && vorlage !== "schwabenhaus" && (d.beteiligte.bauamt.name || d.beteiligte.gemeinde.name)) continue;
-    if (!d.beteiligte[r].name) out.push(r === "bauamt" && vorlage !== "schwabenhaus" ? "Genehmigungsbehörde" : ROLLE_LABEL[r]);
+    if (!d.beteiligte[r].name) out.push({ was: r === "bauamt" && vorlage !== "schwabenhaus" ? "Genehmigungsbehörde" : ROLLE_LABEL[r], rolle: r });
   }
   return out;
 }

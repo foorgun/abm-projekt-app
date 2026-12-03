@@ -1,4 +1,5 @@
-// „Seite 1 ausfüllen“ (Absprache ABM 11.11.2026: ein Knopf, alles automatisch). Startet die drei Suchen zugleich:
+// Suche für Seite 1 (Absprache ABM 11.11.2026: alles automatisch; seit 03.12.2026 läuft sie nur noch innerhalb von
+// „Planungsprotokoll erstellen“, einen eigenen Knopf gibt es nicht mehr). Startet die drei Suchen zugleich:
 //   * Standortangaben (amtliche Daten): Gemeinde aus dem Anschriftenverzeichnis, dazu die vorgewählten Standortwerte,
 //   * Behörden und Versorger (KI-Websuche): Bauamt, Wasser, Abwasser, Strom, dazu der Wasserhärtebereich, wenn die Quelle
 //     ihn für genau den Ort nennt,
@@ -31,6 +32,8 @@ export interface Seite1Ergebnis {
 }
 
 const LABEL: Partial<Record<PartyRole, string>> = { gemeinde: "Gemeinde", schornsteinfeger: "Schornsteinfeger", ...ROLLE_TEXT };
+/** Beschriftung je gesuchter Rolle: So beginnen die Zeilen in `eingetragen` und `offen` („Gemeinde: …“). */
+export const SUCH_LABEL: Readonly<Partial<Record<PartyRole, string>>> = LABEL;
 
 /** Leere Zeichenketten als null (nichts in die Datenbank, was nur leer ist). */
 const ohneLeer = (k: { name: string } & Record<string, string>): PartyInput => {
@@ -41,12 +44,12 @@ const ohneLeer = (k: { name: string } & Record<string, string>): PartyInput => {
 
 const meldung = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-/** Rollen, die „Seite 1 ausfüllen“ suchen kann. */
+/** Rollen, die die Suche finden kann. */
 const SUCH_ROLLEN: PartyRole[] = ["gemeinde", ...VERSORGER_ROLLEN, "schornsteinfeger"];
 
 /**
  * Gibt es für die Suche noch etwas zu tun (eine suchbare Rolle leer oder noch keine Standortangaben)? Damit startet
- * „Planungsprotokoll erzeugen“ die Suche von selbst. Die Wasserhärte allein zählt nicht: Sie käme nur über eine neue,
+ * „Planungsprotokoll erstellen“ die Suche von selbst. Die Wasserhärte allein zählt nicht: Sie käme nur über eine neue,
  * kostenpflichtige Websuche.
  */
 export function seite1Offen(data: Pick<Dataset, "parties" | "standortAngaben">, projectId: string): boolean {

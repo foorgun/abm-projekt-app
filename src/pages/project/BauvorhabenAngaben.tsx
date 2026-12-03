@@ -91,7 +91,7 @@ export function BauvorhabenAngaben({ project, data, vorlage }: { project: Projec
   const ohneZiel = vorlage ? ANGABE_THEMEN.filter((t) => wahl[t] && !ankreuzWerte(vorlage, { [t]: angabeWert(t, wahl[t]) }).kreuze.length) : [];
 
   return (
-    <Card>
+    <Card id="pp-bauvorhaben">
       <CardHead title="Angaben zum Bauvorhaben" sub="Werden im PDF angekreuzt. Leer lassen heißt: nichts ankreuzen." icon={<Home size={16} />} />
       <CardBody>
         <div className="pp-grid pp-grid-breit">

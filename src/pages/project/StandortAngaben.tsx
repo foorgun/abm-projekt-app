@@ -83,7 +83,7 @@ export function StandortAngaben({ project, data, vorlage }: { project: Project; 
   const { kreuze, offen } = vorlage ? ankreuzWerte(vorlage, angaben) : { kreuze: [], offen: [] };
 
   return (
-    <Card>
+    <Card id="pp-standort">
       <CardHead title="Standortangaben" sub="Aus der Bauadresse ermittelt, beim Öffnen automatisch, solange nichts übernommen ist. Ins PDF kommt nur, was du übernimmst." icon={<MapPin size={16} />} />
       <CardBody>
         <div className="pp-standort">
