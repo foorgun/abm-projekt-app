@@ -53,7 +53,9 @@ export function EinverstaendnisTab({ project, data }: { project: Project; data: 
           <div className="pp-start">
             <dl className="dl ev-vorschau" aria-label="Vorschau der Angaben">
               <Zeile label="Bauherrschaft">{zeilen([daten.bauherrschaft.namen, daten.bauherrschaft.strasse, daten.bauherrschaft.plzOrt])}</Zeile>
-              <Zeile label="Bauvorhaben">{daten.bauvorhaben}</Zeile>
+              <Zeile label="Bauvorhaben" fehltText={<a href={`#${BAUVORHABEN_ANKER}`} onClick={(ev) => springen(ev, BAUVORHABEN_ANKER)}>fehlt, unten eintragen</a>}>
+                {daten.bauvorhaben}
+              </Zeile>
               <Zeile label="Baugrundstück">{zeilen([daten.grundstueck.plzOrt, daten.grundstueck.strasse, daten.grundstueck.flurstueck && `Flst.-Nr.: ${daten.grundstueck.flurstueck}`])}</Zeile>
               <Zeile label="Entwurfsverfasser">
                 {e.name && (
@@ -72,9 +74,18 @@ export function EinverstaendnisTab({ project, data }: { project: Project; data: 
             <p className="pp-stand" role="status">
               {fehlt.length ? (
                 <>
-                  Noch leer: {fehlt.join(", ")}. <span className="muted">Bauherr, Bauort, Bundesland und Flurstück stehen unter </span>
+                  Noch leer: {fehlt.join(", ")}.{" "}
+                  {!daten.bauvorhaben && (
+                    <>
+                      <a href={`#${BAUVORHABEN_ANKER}`} onClick={(ev) => springen(ev, BAUVORHABEN_ANKER)}>
+                        Bauvorhaben hier eintragen
+                      </a>
+                      <span className="muted">. </span>
+                    </>
+                  )}
+                  <span className="muted">Bauherr, Bauort, Bundesland und Flurstück stehen unter </span>
                   <Link to={`/projekte/${project.id}`}>Übersicht</Link>
-                  <span className="muted"> (getrennte Anschrift unter Planungsprotokoll, Angaben). Erzeugen geht trotzdem.</span>
+                  <span className="muted"> (getrennte Anschrift unter Planungsprotokoll, Angaben); die Angaben des Architekten weiter unten auf dieser Seite. Erzeugen geht trotzdem.</span>
                 </>
               ) : (
                 "Alle Angaben sind vorhanden."
@@ -99,9 +110,11 @@ export function EinverstaendnisTab({ project, data }: { project: Project; data: 
         </CardBody>
       </Card>
 
+      {/* Direkt unter der Hauptkarte, damit das Feld gefunden wird (Rückmeldung ABM 03.12.2026: „finde keine Möglichkeit, das einzugeben“) */}
+      <BauvorhabenForm key={`bv-${project.id}-${project.bauvorhaben ?? ""}`} project={project} />
+
       <Versionen versionen={versionen} data={data} />
 
-      <BauvorhabenForm key={`bv-${project.id}-${project.bauvorhaben ?? ""}`} project={project} />
       {architekt ? (
         <ArchitektForm key={`a-${architekt.id}-${[architekt.anrede, architekt.titel, architekt.anschrift, architekt.tel, architekt.email].join("|")}`} architekt={architekt} data={data} />
       ) : (
@@ -128,14 +141,25 @@ function zeilen(werte: (string | null | undefined | false)[]): ReactNode {
   ));
 }
 
-function Zeile({ label, children }: { label: string; children: ReactNode }) {
+function Zeile({ label, children, fehltText }: { label: string; children: ReactNode; fehltText?: ReactNode }) {
   const leer = children === null || children === undefined || children === "";
   return (
     <div className="dl-row">
       <dt>{label}</dt>
-      <dd>{leer ? <Pill tone="warn">fehlt</Pill> : children}</dd>
+      <dd>{leer ? <Pill tone="warn">{fehltText ?? "fehlt"}</Pill> : children}</dd>
     </div>
   );
+}
+
+/** Sprungziel der Karte „Bauvorhaben“ */
+const BAUVORHABEN_ANKER = "ev-bauvorhaben";
+
+/** Zur Karte scrollen und das Feld fokussieren, ohne dass der HashRouter die Adresse auswertet. */
+function springen(ev: { preventDefault(): void }, anker: string) {
+  ev.preventDefault();
+  const karte = document.getElementById(anker);
+  karte?.scrollIntoView({ behavior: "smooth", block: "start" });
+  karte?.querySelector<HTMLInputElement>("input")?.focus({ preventScroll: true });
 }
 
 function stempel(at: string): string {
@@ -199,8 +223,8 @@ function BauvorhabenForm({ project }: { project: Project }) {
   }
 
   return (
-    <Card>
-      <CardHead title="Bauvorhaben" sub="Steht im Kopf der Erklärung, z. B. „Neubau Einfamilienhaus mit Doppelgarage“." />
+    <Card id={BAUVORHABEN_ANKER}>
+      <CardHead title="Bauvorhaben" sub="Beschreibung des Bauvorhabens im Kopf der Erklärung, z. B. „Neubau Einfamilienhaus mit Doppelgarage“. Nach dem Speichern die Erklärung neu erzeugen." />
       <CardBody>
         <form className="edit-form pp-form ev-form" onSubmit={(ev) => void submit(ev)} noValidate>
           <Field label="Bezeichnung" htmlFor={`${id}-bv`} hint="Vorschläge beim Tippen; frei änderbar.">

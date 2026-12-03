@@ -1040,3 +1040,13 @@ Bisher galt für Protokolle „kein Löschen“ (0014).
 - **Wie:** Funktion `delete_planungsprotokoll` mit eigener Rollenprüfung, wie `delete_project`. Es gibt weiterhin keine
   DELETE-Rechte auf `planungsprotokolle` und `documents`; andere Dokumente lassen sich darüber nicht löschen.
 - **Reihenfolge beim Ausrollen:** Ohne Migration 0032 meldet der Knopf, dass das Löschen noch nicht eingerichtet ist.
+
+## Rückmeldungen aus dem Büro (03.12.2026): Hausbau-Nr. und Bauvorhaben
+
+- **Hausbau-Nr. wird kaum noch geprüft.** Das Muster `HB-26118` (1–4 Buchstaben, Bindestrich, 3–8 Ziffern) war eine Annahme und
+  hat echte Nummern abgewiesen, das Projekt ließ sich nicht speichern. Jede Hausbaufirma nummeriert anders. Jetzt gilt nur:
+  Buchstaben, Ziffern, Leerzeichen und `- / . _`, mindestens eine Ziffer, höchstens 40 Zeichen (`HAUSBAU_MAX` in
+  `src/lib/projectForm.ts`). Die Datenbank hatte nie eine Formatregel, nichts einzuspielen.
+- **Bauvorhaben in der Einverständniserklärung:** Das Feld gab es, aber als eigene Karte unter der Liste der Fassungen; es wurde
+  nicht gefunden. Die Karte steht jetzt direkt unter der Hauptkarte, die Vorschauzeile und der Hinweis „Noch leer“ verlinken
+  dorthin (Sprung mit Fokus ins Feld).
