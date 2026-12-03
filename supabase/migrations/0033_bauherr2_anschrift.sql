@@ -3,8 +3,9 @@
 --     und 4 gibt es sie nicht: Dort zählt weiter die Anschrift von Bauherr 1.
 --   * Liegt wie name2 (0010) bei den Kontaktdaten, nicht am Projekt: Die Zeilenregel bauherren_staff (0001) gilt damit
 --     auch hier, Freiberufler sehen die Spalte nie.
---   * set_project_bauherr wie in 0024, zusätzlich mit address2. Der neue Schlüssel ändert nur, wenn er im JSON steht
---     (ältere Aufrufer lassen ihn damit unverändert). Eine Anschrift allein legt Kontaktdaten an.
+--   * set_project_bauherr wie zuletzt in 0026 (mit "Bauherr noch offen"), zusätzlich mit address2. Der neue Schlüssel
+--     ändert nur, wenn er im JSON steht (ältere Aufrufer lassen ihn damit unverändert). Eine Anschrift allein legt
+--     Kontaktdaten an.
 -- Die Datei lässt sich mehrfach ausführen.
 
 alter table public.bauherren
@@ -23,8 +24,9 @@ declare
 begin
   if not public.is_staff() then raise exception 'Keine Berechtigung für diese Aktion'; end if;
   if j is null or jsonb_typeof(j) <> 'object' then return; end if;
-  select bauherr_id, bauherr_label into v_b, v_label from public.projects where id = p_project;
-  v_name := coalesce(public.clean_text(j->>'name'), v_label);
+  -- Bauherr noch offen: der Projektname ist dann z. B. der Bauort und kein Name eines Bauherrn
+  select bauherr_id, case when bauherr_offen then null else bauherr_label end into v_b, v_label from public.projects where id = p_project;
+  v_name := coalesce(public.clean_text(j->>'name'), v_label, 'Bauherr noch offen');
   if v_b is null then
     -- ohne jede Angabe keinen leeren Bauherrn anlegen
     if coalesce(public.clean_text(j->>'phone'), public.clean_text(j->>'email'), public.clean_text(j->>'address'),
@@ -97,3 +99,7 @@ begin
       where id = v_b;
   end if;
 end $$;
+
+-- "create or replace" behält die Rechte; zur Sicherheit erneut wie in 0013 und 0026
+revoke all on function public.set_project_bauherr(uuid, jsonb) from public, anon;
+grant execute on function public.set_project_bauherr(uuid, jsonb) to authenticated, service_role;

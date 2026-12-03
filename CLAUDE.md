@@ -15,6 +15,9 @@ dann das Design-Referenzbild `docs/design-referenz.png`.
 - Alle Datenzugriffe über das `Repo`-Interface (`src/lib/repo.ts`) mit `demoRepo` und `supabaseRepo`. Die UI spricht nie direkt mit `supabase`. Ohne `VITE_SUPABASE_*` läuft die App im Demo-Modus.
 - Zugriffsschutz in der Datenbank (RLS), nicht im Frontend. Jede neue Tabelle: RLS-Policy plus Test in `supabase/tests/rls_test.sql`. Rollen: `admin`, `mitarbeiter`, `freiberufler` (nur zugewiesene Projekte, keine Rechnungen, keine Bauherren-Kontaktdaten).
 - Migrationen: neue Datei pro Änderung (`000N_*.sql`). Erst nach dem ersten Produktiveinsatz sind bestehende Dateien tabu.
+- Eine Datenbankfunktion erneut definieren: **immer von der neuesten vorhandenen Fassung ausgehen**
+  (`grep -l "function public.<name>" supabase/migrations/*.sql`, höchste Nummer). Sonst dreht die neue Datei still zurück,
+  was dazwischen dazukam. `src/lib/supabase/migrationen.test.ts` meldet, was dabei verloren ginge.
 - **Der Agent löscht nie etwas und sendet nie Mails.** Er liest Postfächer (nur lesen), legt Kopien der Anhänge ab und protokolliert jede Entscheidung. Unsichere Zuordnungen gehen in die Prüfliste, nicht automatisch ins Archiv.
 - Aktive CAD-Dateien (Nemetschek/Allplan, `.dwg`, `.pln`) bleiben auf dem Fileserver. Die App verwaltet nur die Dokumentenebene (PDF, Office, Bilder, Mails).
 - Warn-Schwellenwerte (`src/lib/alerts.ts`) sind Annahmen, nicht bestätigt. Immer als Konstanten halten und mit Tests absichern.
