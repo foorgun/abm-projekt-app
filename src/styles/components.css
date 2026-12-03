@@ -6998,10 +6998,25 @@ li:first-child > .doc-card {
   border-radius: var(--r-card);
 }
 
+/* Ersatz-Drop, wenn schon ein Vertrag gelesen ist: die ganze Karte leuchtet auf */
 .vn[data-drop="true"] {
   outline: 1.5px dashed var(--accent);
   outline-offset: 6px;
   background: var(--accent-soft);
+}
+
+/* kompakter Zuschnitt der Ablagefläche aus dem Dialog „Neues Projekt“ */
+.vn-drop {
+  gap: var(--sp-2);
+  padding: var(--sp-6) var(--sp-5);
+}
+
+.vn-drop .contract-drop-title {
+  font-size: var(--fs-14);
+}
+
+.vn-drop .btn {
+  margin-top: var(--sp-1);
 }
 
 .vn-kopf {

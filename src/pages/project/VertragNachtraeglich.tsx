@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from "react";
-import { FileSearch, Upload } from "lucide-react";
+import { FileSearch, FileUp, Upload } from "lucide-react";
 import { useToast } from "../../components/Toast";
 import { AiSpinner, Button, Card, CardBody, CardHead, Checkbox, Field, Pill, Select } from "../../components/ui";
 import { cleanMeta } from "../../lib/extract/applyDraft";
@@ -128,7 +128,7 @@ export function VertragNachtraeglich({ project, data, contact }: { project: Proj
       <CardBody>
         <div
           className="vn"
-          data-drop={dropActive}
+          data-drop={gelesen ? dropActive : undefined}
           onDragOver={(e) => {
             e.preventDefault();
             e.dataTransfer.dropEffect = "copy";
@@ -143,13 +143,23 @@ export function VertragNachtraeglich({ project, data, contact }: { project: Proj
             if (!busy) void lesen(e.dataTransfer.files?.[0]);
           }}
         >
-          <div className="pp-actions">
-            <Button variant={gelesen ? "outline" : "primary"} icon={<Upload size={15} />} disabled={!!busy} onClick={() => input.current?.click()}>
-              {gelesen ? "Anderen Vertrag wählen" : "Vertrag auswählen"}
-            </Button>
-            <span className="field-hint">oder Datei hierher ziehen</span>
-            <input ref={input} type="file" accept={CONTRACT_ACCEPT} hidden aria-label="Vertrag auswählen" onChange={(e) => void lesen(e.target.files?.[0])} />
-          </div>
+          {gelesen ? (
+            <div className="pp-actions">
+              <Button variant="outline" icon={<Upload size={15} />} disabled={!!busy} onClick={() => input.current?.click()}>
+                Anderen Vertrag wählen
+              </Button>
+            </div>
+          ) : (
+            <div className="contract-drop vn-drop" data-drop={dropActive}>
+              <FileUp size={24} aria-hidden />
+              <p className="contract-drop-title">Vertrag hierher ziehen oder auswählen</p>
+              <p className="muted">PDF, DOCX oder Bild (JPG, PNG), höchstens 30 MB.</p>
+              <Button variant="primary" disabled={!!busy} onClick={() => input.current?.click()}>
+                Vertrag auswählen
+              </Button>
+            </div>
+          )}
+          <input ref={input} type="file" accept={CONTRACT_ACCEPT} hidden aria-label="Vertrag auswählen" onChange={(e) => void lesen(e.target.files?.[0])} />
 
           {busy === "lesen" && <AiSpinner size="sm" label="Vertrag wird ausgelesen …" />}
           {fehler && (

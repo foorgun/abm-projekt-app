@@ -153,9 +153,11 @@ describe("VertragNachtraeglich", () => {
       vn.dispatchEvent(e);
     };
     await act(async () => fire("dragover", []));
-    expect(vn.getAttribute("data-drop")).toBe("true");
+    expect(host.querySelector(".vn-drop")?.getAttribute("data-drop")).toBe("true");
     await act(async () => fire("drop", [vermesservertragFile()]));
     await warten();
+    // nach dem Lesen: kompakte Fläche weg, die ganze Karte ist weiter Ablagefläche für einen Ersatz
+    expect(host.querySelector(".vn-drop")).toBeNull();
     expect(vn.getAttribute("data-drop")).toBe("false");
     expect((host.querySelector("#vn-art") as HTMLSelectElement).value).toBe("vermessungsvertrag");
     expect(box(host, "vermesser")?.checked).toBe(true);
