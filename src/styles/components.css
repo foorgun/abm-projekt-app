@@ -2805,7 +2805,7 @@ a.list-item:hover {
   font-size: var(--fs-13);
 }
 
-/* Bauort im Dialog „Neues Projekt“: schmale PLZ vor Ort und Bundesland */
+/* Bauort im Dialog „Neues Projekt“ und bei den Projektdaten: schmale PLZ vor Ort und Bundesland */
 .dialog-row-plz {
   grid-template-columns: minmax(0, 9rem) repeat(2, minmax(0, 1fr));
 }
@@ -6071,14 +6071,23 @@ li:first-child > .doc-card {
   gap: var(--sp-2);
 }
 
+/* Kurze Zeile unter den Knöpfen: letzte Suche bzw. Fehler, Details stehen im Fenster */
+.pp-letzte {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  margin: 0;
+  font-size: var(--fs-14);
+  color: var(--text-2);
+}
+
+/* Inhalt des Fensters „Ergebnis der Suche“ */
 .pp-bericht {
   display: grid;
-  gap: var(--sp-1);
-  padding: var(--sp-3);
-  border: 1px solid var(--border);
-  border-radius: var(--r-sm);
-  background: var(--surface-2);
+  gap: var(--sp-2);
   font-size: var(--fs-14);
+  line-height: 1.5;
 }
 
 .pp-bericht p,

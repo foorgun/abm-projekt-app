@@ -15,7 +15,7 @@ describe("Versorger-Suche: Anfrage", () => {
     expect(versorgerAnfrage({ ...BAUORT, plzOrt: "89077 Ulm-Söflingen", ortsteil: null }).anfrage).toMatchObject({ ort: "Ulm", ortsteil: "Söflingen" });
   });
   it("ohne PLZ oder Ort: keine Anfrage, sondern ein Hinweis", () => {
-    expect(versorgerAnfrage({ ...BAUORT, plzOrt: null })).toEqual({ anfrage: null, fehlt: "PLZ und Ort des Bauorts fehlen." });
+    expect(versorgerAnfrage({ ...BAUORT, plzOrt: null })).toMatchObject({ anfrage: null, fehlt: expect.stringContaining("PLZ und Ort des Bauorts fehlen") });
     expect(versorgerAnfrage({ ...BAUORT, plzOrt: "Blaustein" }).anfrage).toBeNull();
   });
   it("prüft den Aufruf in der Funktion", () => {

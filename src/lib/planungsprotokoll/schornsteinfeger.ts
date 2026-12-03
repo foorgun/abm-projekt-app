@@ -63,8 +63,8 @@ export function strasseAusBauadresse(bauadresse: string | null | undefined): { s
 
 /**
  * Suchbegriffe für den Schornsteinfeger-Vorschlag. Straße und Hausnummer: "Bauort Straße" aus dem Planungsprotokoll, sonst
- * die Bauadresse des Projekts. PLZ: "Bauort PLZ" aus dem Planungsprotokoll, sonst aus der Bauadresse, sonst aus dem
- * Feld Bauort ("75173 Pforzheim"). Die Anschrift des Bauherrn wird nie verwendet (die Funktion bekommt sie gar nicht).
+ * die Bauadresse des Projekts. PLZ: Feld "PLZ (Bauort)" (Projektdaten bzw. "Bauort PLZ" im Planungsprotokoll), sonst aus
+ * der Bauadresse, sonst aus dem Feld Bauort ("75173 Pforzheim"). Die Anschrift des Bauherrn wird nie verwendet (die Funktion bekommt sie gar nicht).
  * `fehlt` nennt genau, was fehlt und wo es einzutragen ist; die Hausnummer ist optional.
  */
 export function bauadresseFuerSuche(a: { siteStreet?: string | null; sitePostalCode?: string | null; buildingAddress?: string | null; location?: string | null }): {
@@ -90,8 +90,8 @@ export function bauadresseFuerSuche(a: { siteStreet?: string | null; sitePostalC
       text: plzRoh
         ? `Die PLZ des Bauorts („${plzRoh}“) ist nicht fünfstellig. Bitte in der Übersicht bei „Projektdaten“ über den Stift korrigieren.`
         : a.location?.trim()
-          ? `Im Bauort („${a.location.trim()}“) steht keine PLZ. Bitte in der Übersicht bei „Projektdaten“ über den Stift als „PLZ Ort“ eintragen (z. B. „75173 Pforzheim“).`
-          : "PLZ des Bauorts fehlt, bitte in der Übersicht über den Stift bei „Projektdaten“ als Bauort „PLZ Ort“ eintragen (z. B. „75173 Pforzheim“).",
+          ? `Im Bauort („${a.location.trim()}“) steht keine PLZ. Bitte in der Übersicht bei „Projektdaten“ über den Stift im Feld „Bauort PLZ“ eintragen (z. B. „75173“).`
+          : "PLZ des Bauorts fehlt, bitte in der Übersicht über den Stift bei „Projektdaten“ im Feld „Bauort PLZ“ eintragen (z. B. „75173“).",
     });
   }
   return { anfrage: fehlt.length ? null : { plz: plzRoh, strasse, hausnummer }, fehlt };

@@ -60,7 +60,7 @@ type BauortDaten = Pick<Dataset, "projects" | "bauherren" | "parties" | "buero" 
 /** Was der PLZ des Bauorts fehlt, mit dem Ort der Eingabe; null: Sie steht fünfstellig am Projekt. */
 export function bauortPlzFehlt(data: BauortDaten, projectId: string): string | null {
   const { anfrage } = versorgerAnfrage(protokollDaten(data, projectId).bauort);
-  return anfrage ? null : "Die PLZ des Bauorts fehlt. Bitte in der Übersicht bei „Projektdaten“ über den Stift den Bauort als „PLZ Ort“ eintragen (z. B. „89073 Ulm“).";
+  return anfrage ? null : "Die PLZ des Bauorts fehlt. Bitte in der Übersicht bei „Projektdaten“ über den Stift im Feld „Bauort PLZ“ eintragen (z. B. „89073“).";
 }
 
 /** Bauadresse, mit der zuletzt gesucht wurde: Ändert sie sich, lohnt eine neue Suche. */
@@ -168,7 +168,7 @@ export async function seite1Ermitteln(repo: Repo, data: Dataset, projectId: stri
   // Ohne PLZ zuerst die Standortanalyse (sie kann die PLZ liefern), sonst alle drei zugleich
   if (plzFehlt) {
     await standort();
-    if (!ergebnis.bauortPlz) ergebnis.offen.unshift("PLZ des Bauorts: nicht eindeutig ermittelt. Bitte in der Übersicht bei „Projektdaten“ über den Stift den Bauort als „PLZ Ort“ eintragen; ohne PLZ starten die Suchen nach Versorgern und Schornsteinfeger nicht.");
+    if (!ergebnis.bauortPlz) ergebnis.offen.unshift("PLZ des Bauorts: nicht eindeutig ermittelt. Bitte in der Übersicht bei „Projektdaten“ über den Stift im Feld „Bauort PLZ“ eintragen; ohne PLZ starten die Suchen nach Versorgern und Schornsteinfeger nicht.");
     await Promise.all([versorger(), schornsteinfeger()]);
   } else await Promise.all([standort(), versorger(), schornsteinfeger()]);
   // Die Härte liegt bei den Standortangaben: zu den neuen oder den schon übernommenen Werten dazu

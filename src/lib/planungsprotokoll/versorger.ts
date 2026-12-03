@@ -16,7 +16,7 @@ export type { Anfrage as VersorgerAnfrage, Antwort as VersorgerAntwort, Fehler a
  */
 export function versorgerAnfrage(bauort: ProtokollDaten["bauort"]): { anfrage: Anfrage | null; fehlt: string | null } {
   const m = bauort.plzOrt?.match(/^(\d{5})\s+(.+)$/);
-  if (!m) return { anfrage: null, fehlt: bauort.plzOrt ? "Die PLZ des Bauorts fehlt (fünfstellig vor dem Ort)." : "PLZ und Ort des Bauorts fehlen." };
+  if (!m) return { anfrage: null, fehlt: bauort.plzOrt ? "Die PLZ des Bauorts fehlt: bitte in der Übersicht bei „Projektdaten“ im Feld „Bauort PLZ“ eintragen." : "PLZ und Ort des Bauorts fehlen: bitte in der Übersicht bei „Projektdaten“ eintragen." };
   // "Ulm-Söflingen" → Ort "Ulm", Ortsteil "Söflingen", wenn kein Ortsteil eingetragen ist
   const [ort, teil] = m[2].split(/\s*-\s*(?=[A-ZÄÖÜ])/);
   return { anfrage: { plz: m[1], ort, ortsteil: bauort.ortsteil ?? teil ?? null, bundesland: bauort.bundesland }, fehlt: null };

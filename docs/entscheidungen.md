@@ -1000,3 +1000,16 @@ wie in Honorarvereinbarungen üblich); ohne PLZ starten weder die Versorger- noc
   Eine fehlende Straße sperrt nicht (Baugebiete und Flurstücke haben oft keine).
 - **Neue Suche bei geänderter Bauadresse:** Die Suche läuft beim Erzeugen einmal je Sitzung und Bauadresse.
 - **Neues Projekt:** „Bauort PLZ“ steht jetzt neben dem Bauort statt im zugeklappten Bereich.
+
+## Ergebnis der Suche im Fenster, PLZ-Feld bei den Projektdaten (03.12.2026)
+
+- **Fenster statt Kasten:** Was „Seite 1 ausfüllen“ eingetragen hat, was offen blieb und warum kein Protokoll entstand,
+  steht jetzt in einem Fenster („Ergebnis der Suche“). Es öffnet sich von selbst, wenn etwas offen blieb oder das
+  Erzeugen abbrach; ging alles glatt, reicht die Meldung. Unter den Knöpfen bleibt eine Zeile mit Datum, Zahlen und dem
+  Knopf „Ergebnis anzeigen“, über den sich das Fenster jederzeit wieder öffnen lässt (der Bericht bleibt in der Sitzung).
+- **Eigenes Feld „Bauort PLZ“** in der Übersicht bei „Projektdaten“ (bisher nur im Reiter Planungsprotokoll und im
+  Dialog „Neues Projekt“): Alle Meldungen verweisen auf dieses Feld, statt zu verlangen, den Bauort als „PLZ Ort“ zu
+  schreiben. Gespeichert wird weiter `bauherren.site_postal_code`.
+- **Mitziehen:** Ändert sich die Bauadresse und stand im PLZ-Feld genau die PLZ der alten Bauadresse, zieht die neue PLZ
+  mit (wie `folgeAnschrift` für Straße und Ort). Eine von Hand eingetragene PLZ bleibt stehen. Ist das Feld leer, zeigt
+  es die PLZ der Bauadresse als Platzhalter, weil das Protokoll sie dann von dort liest.

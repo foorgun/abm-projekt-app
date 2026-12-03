@@ -123,7 +123,12 @@ describe("PlanungsprotokollTab: Angaben für Seite 1", () => {
     const rollen = erzeugt[0].parties.filter((x) => x.projectId === p.id).map((x) => x.role);
     expect(rollen).toEqual(expect.arrayContaining(["bauamt", "wasser", "abwasser"]));
     expect(erzeugt[0].standortAngaben.find((x) => x.projectId === p.id)?.angaben.wasserhaerte?.wert).toBe("hart");
-    expect(host.textContent).toContain("Eingetragen und gespeichert");
+    // Das Ergebnis steht in einem Fenster, das sich am Ende des Vorgangs öffnet, weil eine Angabe offen blieb
+    await warten();
+    expect(host.querySelector('[role="dialog"]')?.textContent).toContain("Eingetragen und gespeichert");
+    await act(async () => knopf(/^Schließen/).click());
+    expect(host.querySelector('[role="dialog"]')).toBeNull();
+    expect(host.textContent).toContain("Ergebnis anzeigen");
     // Der unsichere Strom bleibt offen: ein zweites Erzeugen sucht nicht noch einmal
     await warten();
     await act(async () => knopf(/^Planungsprotokoll erzeugen/).click());
@@ -157,17 +162,19 @@ describe("PlanungsprotokollTab: Angaben für Seite 1", () => {
     // 1. Die Adresssuche nennt keine eindeutige PLZ: kein PDF, keine Websuche, das fehlende Feld wird genannt
     await act(async () => knopf(/^Planungsprotokoll erzeugen/).click());
     for (let i = 0; i < 10 && !host.querySelector(".form-error"); i++) await warten();
-    expect(host.querySelector(".form-error")?.textContent).toContain("Kein Protokoll erzeugt: Die PLZ des Bauorts fehlt.");
+    expect(host.querySelector('[role="dialog"] .form-error')?.textContent).toContain("Kein Protokoll erzeugt: Die PLZ des Bauorts fehlt.");
     expect(erzeugt.length).toBe(0);
     expect(websuchen).toBe(0);
-    expect(host.textContent).toContain("PLZ des Bauorts: nicht eindeutig ermittelt");
+    expect(host.querySelector('[role="dialog"]')?.textContent).toContain("PLZ des Bauorts: nicht eindeutig ermittelt");
+    await act(async () => knopf(/^Schließen/).click());
     // 2. Über „Seite 1 ausfüllen“ mit eindeutiger PLZ: gespeichert, Versorger gesucht, danach wird erzeugt
     plz = "89000";
     await act(async () => knopf(/^Seite 1 ausfüllen/).click());
     for (let i = 0; i < 10 && !websuchen; i++) await warten();
     await warten();
     expect((await basis.load(ADMIN)).bauherren.find((b) => b.projectId === p.id)).toMatchObject({ sitePostalCode: "89000", buildingAddress: "Musterstraße 3, Musterstadt" });
-    expect(host.textContent).toContain("PLZ des Bauorts: 89000");
+    expect(host.querySelector('[role="dialog"]')?.textContent).toContain("PLZ des Bauorts: 89000");
+    await act(async () => knopf(/^Schließen/).click());
     await act(async () => knopf(/^Planungsprotokoll erzeugen/).click());
     for (let i = 0; i < 10 && !erzeugt.length; i++) await warten();
     expect(erzeugt.length).toBe(1);
