@@ -249,6 +249,35 @@ function HScroll({ children }: { children: ReactNode }) {
     if (from && to && to.scrollLeft !== from.scrollLeft) to.scrollLeft = from.scrollLeft;
   }
 
+  // Spaltenüberschriften bleiben beim Scrollen der Seite im Bild: die Kopfzellen wandern unter der Kopfzeile mit, bis das
+  // Tabellenende erreicht ist. CSS-sticky allein reicht nicht, weil .table-wrap (overflow-x) ein eigener Scrollkontext ist,
+  // die Seite aber im Fenster scrollt. Verschoben werden die th selbst (nicht thead), das funktioniert in allen Browsern.
+  useEffect(() => {
+    const wrap = wrapRef.current;
+    if (!wrap) return;
+    const update = () => {
+      const cells = wrap.querySelectorAll<HTMLTableCellElement>("thead th");
+      const first = cells[0];
+      if (!first) return;
+      const header = document.querySelector(".header");
+      const offset = header ? header.getBoundingClientRect().bottom : 0;
+      const shift = Math.max(0, Math.min(offset - wrap.getBoundingClientRect().top, wrap.offsetHeight - first.offsetHeight));
+      const value = shift > 0.5 ? `translateY(${shift}px)` : "";
+      for (const th of cells) if (th.style.transform !== value) th.style.transform = value;
+    };
+    update();
+    window.addEventListener("scroll", update, { passive: true });
+    window.addEventListener("resize", update, { passive: true });
+    // Höhe der Tabelle ändert sich auch ohne Scrollen (Zeilen aufklappen, Gruppen zuklappen, "Weitere anzeigen")
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(update) : undefined;
+    ro?.observe(wrap);
+    return () => {
+      window.removeEventListener("scroll", update);
+      window.removeEventListener("resize", update);
+      ro?.disconnect();
+    };
+  }, []);
+
   return (
     <div className="table-scroller">
       <div ref={wrapRef} className="table-wrap" data-hscroll={overflow || undefined} onScroll={() => sync(wrapRef.current, barRef.current)}>

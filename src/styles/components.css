@@ -744,6 +744,17 @@ kbd {
   border-bottom: 1px solid var(--border);
 }
 
+/* Die Kopfzellen werden beim Scrollen der Seite per JS nach unten verschoben (DataTable) und müssen dann über den
+   Zeilen liegen, auch über den links klebenden Spalten (z-index 1) */
+.table thead th {
+  z-index: 2;
+}
+
+.table-sticky-first thead th:first-child,
+.table-sticky-first:has(td.toggle-cell) thead th:nth-child(2) {
+  z-index: 3;
+}
+
 .table th:first-child,
 .table td:first-child {
   padding-left: var(--sp-5);
