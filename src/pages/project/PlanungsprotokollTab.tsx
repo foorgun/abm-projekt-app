@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { Download, FileCheck2, FilePen, FileText, Search } from "lucide-react";
+import { Download, FileCheck2, FilePen, FileText, Search, Trash2 } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useToast } from "../../components/Toast";
 import { BauvorhabenAngaben } from "./BauvorhabenAngaben";
@@ -342,9 +342,24 @@ function stempel(at: string): string {
 }
 
 function Versionen({ versionen, data }: { versionen: Planungsprotokoll[]; data: Dataset }) {
-  const { repo } = useData();
+  const { repo, mutate } = useData();
   const toast = useToast();
   const name = (p: Planungsprotokoll) => data.documents.find((d) => d.id === p.dokumentId)?.name ?? "Planungsprotokoll.pdf";
+  // Löschen ist endgültig: erst nach Rückfrage (Wunsch ABM 03.12.2026)
+  const [weg, setWeg] = useState<Planungsprotokoll | null>(null);
+  const [loescht, setLoescht] = useState(false);
+
+  async function loeschen(p: Planungsprotokoll) {
+    if (loescht) return;
+    setLoescht(true);
+    const datei = name(p);
+    const res = await mutate((r) => r.deletePlanungsprotokoll(p.id));
+    setLoescht(false);
+    setWeg(null);
+    if (!res.ok) return toast("Löschen nicht möglich", "danger", res.error);
+    if (res.value.fileLeft) toast("Planungsprotokoll gelöscht", "danger", `${datei} ist aus dem Projekt entfernt, die Datei ließ sich aber nicht aus dem Speicher löschen.`);
+    else toast("Planungsprotokoll gelöscht", "ok", `${datei} ist aus der Liste und aus dem Ordner „${PROTOKOLL_ORDNER}“ entfernt.`);
+  }
 
   async function laden(p: Planungsprotokoll) {
     try {
@@ -355,25 +370,53 @@ function Versionen({ versionen, data }: { versionen: Planungsprotokoll[]; data: 
   }
 
   const columns: Column<Planungsprotokoll>[] = [
-    { key: "am", header: "Erzeugt", strong: true, render: (p) => stempel(p.erstelltAm), sortValue: (p) => p.erstelltAm },
+    { key: "am", header: "Erstellt", strong: true, render: (p) => stempel(p.erstelltAm), sortValue: (p) => p.erstelltAm },
     { key: "variante", header: "Fassung", render: (p) => <Pill tone={p.variante === "flach" ? "info" : "neutral"}>{p.variante === "flach" ? "Flach" : "Bearbeitbar"}</Pill> },
     { key: "vorlage", header: "Vorlage", render: (p) => VORLAGEN[p.vorlage].firma },
     { key: "von", header: "Erstellt von", render: (p) => p.erstelltVon ?? "–" },
     {
       key: "dl",
-      header: <span className="sr-only">Download</span>,
+      header: <span className="sr-only">Download und Löschen</span>,
       align: "right",
       render: (p) => (
-        <Button size="sm" icon={<Download size={14} />} onClick={() => void laden(p)} aria-label={`${VARIANTE_LABEL[p.variante]} vom ${stempel(p.erstelltAm)} herunterladen`}>
-          Download
-        </Button>
+        <span className="pp-zeile-aktionen">
+          <Button size="sm" icon={<Download size={14} />} onClick={() => void laden(p)} aria-label={`${VARIANTE_LABEL[p.variante]} vom ${stempel(p.erstelltAm)} herunterladen`}>
+            Download
+          </Button>
+          <Button size="sm" variant="ghost" icon={<Trash2 size={14} />} onClick={() => setWeg(p)} aria-label={`${VARIANTE_LABEL[p.variante]} vom ${stempel(p.erstelltAm)} löschen`}>
+            Löschen
+          </Button>
+        </span>
       ),
     },
   ];
   return (
     <Card>
-      <CardHead title="Erzeugte Fassungen" sub={versionen.length ? `${versionen.length} ${versionen.length === 1 ? "Fassung" : "Fassungen"}, neueste zuerst` : undefined} />
-      {versionen.length ? <DataTable rows={versionen} columns={columns} rowKey={(p) => p.id} label="Erzeugte Planungsprotokolle" initialSort={{ key: "am", dir: "desc" }} compact /> : <EmptyState title="Noch kein Planungsprotokoll erzeugt" text="Die Fassungen erscheinen hier und im Reiter Dokumente." />}
+      <CardHead title="Erstellte Fassungen" sub={versionen.length ? `${versionen.length} ${versionen.length === 1 ? "Fassung" : "Fassungen"}, neueste zuerst` : undefined} />
+      {versionen.length ? <DataTable rows={versionen} columns={columns} rowKey={(p) => p.id} label="Erstellte Planungsprotokolle" initialSort={{ key: "am", dir: "desc" }} compact /> : <EmptyState title="Noch kein Planungsprotokoll erstellt" text="Die Fassungen erscheinen hier und im Reiter Dokumente." />}
+      {weg && (
+        <Dialog
+          title="Planungsprotokoll löschen?"
+          onClose={() => !loescht && setWeg(null)}
+          footer={
+            <>
+              <Button onClick={() => setWeg(null)} disabled={loescht}>
+                Abbrechen
+              </Button>
+              <Button variant="destructive" icon={<Trash2 size={15} />} onClick={() => void loeschen(weg)} disabled={loescht}>
+                {loescht ? "Wird gelöscht …" : "Endgültig löschen"}
+              </Button>
+            </>
+          }
+        >
+          <div className="pp-bericht">
+            <p>
+              <strong>{name(weg)}</strong> ({VARIANTE_LABEL[weg.variante]}, {stempel(weg.erstelltAm)}) wird aus dieser Liste und aus dem Ordner „{PROTOKOLL_ORDNER}“ entfernt.
+            </p>
+            <p className="muted">Das lässt sich nicht rückgängig machen. Eine schon heruntergeladene oder versendete Kopie bleibt davon unberührt. Der Projektverlauf vermerkt das Löschen.</p>
+          </div>
+        </Dialog>
+      )}
     </Card>
   );
 }

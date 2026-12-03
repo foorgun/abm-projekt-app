@@ -1021,6 +1021,20 @@ export function createDemoRepo(today: string = todayIso(), opts: { delayMs?: num
       return blob;
     },
 
+    async deletePlanungsprotokoll(protokollId) {
+      requireStaff();
+      const row = db.planungsprotokolle.find((x) => x.id === protokollId);
+      if (!row) throw new Error("Planungsprotokoll nicht gefunden");
+      const doc = db.documents.find((d) => d.id === row.dokumentId);
+      db.planungsprotokolle = db.planungsprotokolle.filter((x) => x.id !== protokollId);
+      if (doc) {
+        db.documents = db.documents.filter((d) => d.id !== doc.id);
+        log({ projectId: row.projectId, kind: "datei", text: `${doc.name} entfernt` });
+      }
+      protokollBlobs.delete(protokollId);
+      return done({ fileLeft: false });
+    },
+
     async setBauvorhaben(projectId, bauvorhaben) {
       requireStaff();
       project(projectId).bauvorhaben = bauvorhaben?.replace(/\s+/g, " ").trim().slice(0, 200) || null;

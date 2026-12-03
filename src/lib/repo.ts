@@ -372,6 +372,11 @@ export interface Repo {
   savePlanungsprotokoll(input: ProtokollAblage): Promise<Planungsprotokoll>;
   /** Datei einer Fassung zum Herunterladen. */
   planungsprotokollDatei(protokoll: Planungsprotokoll): Promise<Blob>;
+  /**
+   * Eine erstellte Fassung endgültig löschen: den Eintrag, das Dokument im Projektordner und die Datei (Migration 0032).
+   * `fileLeft`: Die Datei ließ sich nicht aus dem Speicher entfernen (Eintrag und Dokument sind trotzdem gelöscht).
+   */
+  deletePlanungsprotokoll(protokollId: string): Promise<{ fileLeft: boolean }>;
 
   // --- Einverständniserklärung (nur Admin und Mitarbeiter; Migration 0028) ---
   /** Bezeichnung des Bauvorhabens setzen (leer = entfernen). Kein Verlaufseintrag (den bekommt erst das abgelegte PDF). */

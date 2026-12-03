@@ -75,6 +75,25 @@ describe("Demo-Modus: Planungsprotokoll", () => {
     await expect(r.planungsprotokollDatei(pp)).rejects.toBeInstanceOf(PermissionError);
   });
 
+  it("Fassung löschen: Eintrag und Dokument gehen, andere Fassungen bleiben, der Verlauf vermerkt es; Freiberufler darf nicht", async () => {
+    const r = repo();
+    const d = await r.load(admin);
+    const p = d.projects[0];
+    const a = await r.savePlanungsprotokoll({ projectId: p.id, vorlage: "bien-zenker", variante: "bearbeitbar", fileName: "weg.pdf", blob: pdf() });
+    const b = await r.savePlanungsprotokoll({ projectId: p.id, vorlage: "bien-zenker", variante: "flach", fileName: "bleibt.pdf", blob: pdf() });
+    await r.load(freelancer);
+    await expect(r.deletePlanungsprotokoll(a.id)).rejects.toBeInstanceOf(PermissionError);
+    await r.load(admin);
+    expect(await r.deletePlanungsprotokoll(a.id)).toEqual({ fileLeft: false });
+    const nach = await r.load(admin);
+    expect(nach.planungsprotokolle.filter((x) => x.projectId === p.id).map((x) => x.id)).toEqual([b.id]);
+    expect(nach.documents.some((x) => x.id === a.dokumentId)).toBe(false);
+    expect(nach.documents.some((x) => x.id === b.dokumentId)).toBe(true);
+    expect(nach.activities.some((x) => x.projectId === p.id && x.text === "weg.pdf entfernt")).toBe(true);
+    await expect(r.planungsprotokollDatei(a)).rejects.toThrow();
+    await expect(r.deletePlanungsprotokoll(a.id)).rejects.toThrow("nicht gefunden");
+  });
+
   it("Projekt löschen nimmt die Protokolle mit", async () => {
     const r = repo();
     const d = await r.load(admin);
