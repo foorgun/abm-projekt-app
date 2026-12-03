@@ -1073,6 +1073,11 @@ Bisher galt für alle Bauherren eine Anschrift, die von Bauherr 1 (0013, 0024).
   eingetragen.
 - **Reihenfolge beim Ausrollen: erst die Migration, dann das Frontend.** Die Abfrage der Kontaktdaten nennt die neue Spalte;
   ohne 0033 schlägt das Laden der Bauherren fehl.
+  Am 03.12.2026 lief es umgekehrt: Der Branch dieser Änderung war die Basis für PR #44, damit ging das Frontend mit nach
+  `main` und live, bevor production die Spalte hatte. Nachgezogen mit `db:bundle --ab 32` (0032 und 0033 zusammen).
+- **Die erste Fassung der Migration war falsch:** Sie baute auf `set_project_bauherr` aus 0024 auf statt auf der neuesten
+  Fassung (0026) und hätte „Bauherr noch offen“ zurückgedreht. Gefunden haben es die RLS-Tests in der CI. Dagegen prüft
+  jetzt `src/lib/supabase/migrationen.test.ts` jede neu definierte Funktion gegen ihre Vorgängerfassung.
 
 ## Adresssuche aus dem Browser; App lädt sich nach Updates neu (03.12.2026)
 
