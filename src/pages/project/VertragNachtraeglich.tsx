@@ -30,6 +30,7 @@ export function VertragNachtraeglich({ project, data, contact }: { project: Proj
   const toast = useToast();
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState<"lesen" | "speichern" | null>(null);
+  const [dropActive, setDropActive] = useState(false);
   const [fehler, setFehler] = useState<string | null>(null);
   const [gelesen, setGelesen] = useState<Gelesen | null>(null);
   const [art, setArt] = useState<Vertragsart>("sonstiges");
@@ -125,11 +126,28 @@ export function VertragNachtraeglich({ project, data, contact }: { project: Proj
         icon={<FileSearch size={16} />}
       />
       <CardBody>
-        <div className="vn">
+        <div
+          className="vn"
+          data-drop={dropActive}
+          onDragOver={(e) => {
+            e.preventDefault();
+            e.dataTransfer.dropEffect = "copy";
+            if (!busy) setDropActive(true);
+          }}
+          onDragLeave={(e) => {
+            if (!(e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget))) setDropActive(false);
+          }}
+          onDrop={(e) => {
+            e.preventDefault();
+            setDropActive(false);
+            if (!busy) void lesen(e.dataTransfer.files?.[0]);
+          }}
+        >
           <div className="pp-actions">
             <Button variant={gelesen ? "outline" : "primary"} icon={<Upload size={15} />} disabled={!!busy} onClick={() => input.current?.click()}>
               {gelesen ? "Anderen Vertrag wählen" : "Vertrag auswählen"}
             </Button>
+            <span className="field-hint">oder Datei hierher ziehen</span>
             <input ref={input} type="file" accept={CONTRACT_ACCEPT} hidden aria-label="Vertrag auswählen" onChange={(e) => void lesen(e.target.files?.[0])} />
           </div>
 

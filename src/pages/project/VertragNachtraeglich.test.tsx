@@ -144,6 +144,23 @@ describe("VertragNachtraeglich", () => {
     expect((await stand()).project.flur ?? null).toBeNull();
   });
 
+  it("eine hineingezogene Datei wird wie eine ausgewählte gelesen", async () => {
+    await anzeigen();
+    const vn = host.querySelector(".vn") as HTMLElement;
+    const fire = (type: string, files: File[]) => {
+      const e = new Event(type, { bubbles: true, cancelable: true }) as Event & { dataTransfer: unknown };
+      e.dataTransfer = { files, dropEffect: "" };
+      vn.dispatchEvent(e);
+    };
+    await act(async () => fire("dragover", []));
+    expect(vn.getAttribute("data-drop")).toBe("true");
+    await act(async () => fire("drop", [vermesservertragFile()]));
+    await warten();
+    expect(vn.getAttribute("data-drop")).toBe("false");
+    expect((host.querySelector("#vn-art") as HTMLSelectElement).value).toBe("vermessungsvertrag");
+    expect(box(host, "vermesser")?.checked).toBe(true);
+  });
+
   it("„Übernehmen“ schreibt nur die gewählten Felder und legt die Datei im Ordner der Art ab", async () => {
     await anzeigen();
     await waehlen(vermesservertragFile());
