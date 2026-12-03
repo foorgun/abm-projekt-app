@@ -1089,6 +1089,15 @@ describe("Kreuze passen zum Feld-Inventar der Vorlagen", () => {
             expect(w.abschnitt).toContain("Wasserhärtebereich");
             continue;
           }
+          if (thema === "radon") {
+            // Die Radon-Zeile hat im Inventar keine Zeilenbeschriftung: Ja und Nein stehen untereinander, auf Seite 2 zwischen
+            // der Wasserschutzzone und „Retentionsflächen“ (2.25, 2.26), über der Zeile zur Küste
+            const y = (name: string) => felder.find((f) => f.name === `Kontrollkästchen ${name}`)!.y;
+            expect([w.beschriftung, w.seite], wert).toEqual([wert === "ja" ? "Ja" : "Nein", 2]);
+            expect(ziel.feld).toBe(wert === "ja" ? "Kontrollkästchen 2.23" : "Kontrollkästchen 2.24");
+            expect(y("2.16") > y("2.23") && y("2.23") > y("2.24") && y("2.24") > y("2.25") && y("2.26") > y("2.28")).toBe(true);
+            continue;
+          }
           expect(w.beschriftung, `${thema}/${wert}`).toBe(beschriftung[wert] ?? wert);
           expect(w.gruppe, `${thema}/${wert}`).toContain(zeile[thema]);
         }

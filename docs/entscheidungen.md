@@ -1013,3 +1013,18 @@ wie in Honorarvereinbarungen üblich); ohne PLZ starten weder die Versorger- noc
 - **Mitziehen:** Ändert sich die Bauadresse und stand im PLZ-Feld genau die PLZ der alten Bauadresse, zieht die neue PLZ
   mit (wie `folgeAnschrift` für Straße und Ort). Eine von Hand eingetragene PLZ bleibt stehen. Ist das Feld leer, zeigt
   es die PLZ der Bauadresse als Platzhalter, weil das Protokoll sie dann von dort liest.
+
+## Planungsprotokoll: ein Knopf, Fehlendes im Fenster; Radon bei FB-22 (03.12.2026)
+
+Wunsch ABM: Der Ablauf war mit „Seite 1 ausfüllen“, „Erzeugen“ und „Ergebnis anzeigen“ zu kompliziert.
+
+- **Ein Knopf „Planungsprotokoll erstellen“** (dazu „Flache Fassung erstellen“). Der Knopf „Seite 1 ausfüllen“ entfällt; die
+  Suche läuft nur noch innerhalb des Erstellens.
+- **Fenster nach dem Erstellen**, wenn etwas leer bleibt, das die App befüllen könnte (`offen.ts`): leere Felder auf Seite 1
+  mit dem Grund aus der Suche, und Kreuze ohne Wert, je mit Sprung zur Karte, in der es sich ergänzen lässt. Felder, die
+  oft zu Recht leer sind (Hausbau-Nr., Mobil, Gemarkung, Ortsteil, Flurstück), stehen nur als Hinweis da und öffnen kein
+  Fenster. Planungsentscheidungen im Rest des Formulars werden nicht aufgelistet.
+- **Erneute Suche** nur auf Wunsch über „Noch einmal suchen und neu erstellen“ im Fenster, sonst einmal je Sitzung und
+  Bauadresse (jede Websuche kostet).
+- **Radon bei Living Haus und Bien-Zenker:** Die Vorlage FB-22 hat die Kästchen 2.23 (Ja) und 2.24 (Nein); sie fehlten in
+  der Zuordnung, weil sie im Feldinventar keine Zeilenbeschriftung haben. Der Wert „Bq/m³“ bleibt Handarbeit.
