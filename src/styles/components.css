@@ -6099,6 +6099,12 @@ li:first-child > .doc-card {
   padding-left: var(--sp-4);
 }
 
+/* Liste der Fassungen: Download und Löschen nebeneinander */
+.pp-zeile-aktionen {
+  display: inline-flex;
+  gap: var(--sp-2);
+}
+
 /* Sprungziele aus dem Fenster: nicht unter der festen Kopfzeile landen */
 #pp-angaben,
 #pp-standort,

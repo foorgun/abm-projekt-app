@@ -645,6 +645,21 @@ export function createSupabaseRepo(): Repo {
       return data;
     },
 
+    async deletePlanungsprotokoll(protokollId) {
+      requireStaff();
+      // Die Datenbank prüft die Rolle selbst, löscht Eintrag und Dokument in einer Transaktion und nennt den Speicherpfad
+      const { data, error } = await sb.rpc("delete_planungsprotokoll", { p_id: protokollId });
+      // Die App kann vor der Migration ausgeliefert sein: dann kennt die Datenbank die Funktion noch nicht
+      if (error?.code === "PGRST202") throw new Error("Löschen ist in dieser Umgebung noch nicht eingerichtet (Migration 0032 fehlt).");
+      if (error) fail(error, "Planungsprotokoll konnte nicht gelöscht werden");
+      const path = typeof data === "string" && data ? data : null;
+      if (!path) return { fileLeft: false };
+      // Datei danach entfernen; ein Fehler hier macht das Löschen der Zeilen nicht rückgängig
+      const res = await sb.storage.from(BUCKET).remove([path]);
+      if (res.error) console.warn("Datei nicht entfernt:", res.error.message);
+      return { fileLeft: Boolean(res.error) };
+    },
+
     // ---------------------------------------------------------------- Einverständniserklärung (Migration 0028)
 
     async setBauvorhaben(projectId, bauvorhaben) {

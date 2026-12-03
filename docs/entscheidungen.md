@@ -1028,3 +1028,15 @@ Wunsch ABM: Der Ablauf war mit „Seite 1 ausfüllen“, „Erzeugen“ und „E
   Bauadresse (jede Websuche kostet).
 - **Radon bei Living Haus und Bien-Zenker:** Die Vorlage FB-22 hat die Kästchen 2.23 (Ja) und 2.24 (Nein); sie fehlten in
   der Zuordnung, weil sie im Feldinventar keine Zeilenbeschriftung haben. Der Wert „Bq/m³“ bleibt Handarbeit.
+
+## Erstellte Planungsprotokolle löschen (03.12.2026, Migration 0032)
+
+Wunsch ABM: Fassungen, die beim Ausprobieren oder vor einer Korrektur entstanden sind, sollen sich entfernen lassen.
+Bisher galt für Protokolle „kein Löschen“ (0014).
+
+- **Wer:** Admin und Mitarbeiter, dieselben, die Protokolle erstellen. Annahme, nicht eigens abgestimmt.
+- **Was:** genau eine Fassung: der Eintrag in der Liste, das Dokument im Ordner „08 Bauantrag“ und die Datei im Speicher.
+  Endgültig, deshalb mit Rückfrage. Der Projektverlauf vermerkt „<Datei> entfernt“.
+- **Wie:** Funktion `delete_planungsprotokoll` mit eigener Rollenprüfung, wie `delete_project`. Es gibt weiterhin keine
+  DELETE-Rechte auf `planungsprotokolle` und `documents`; andere Dokumente lassen sich darüber nicht löschen.
+- **Reihenfolge beim Ausrollen:** Ohne Migration 0032 meldet der Knopf, dass das Löschen noch nicht eingerichtet ist.

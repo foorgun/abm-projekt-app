@@ -1025,6 +1025,8 @@ select test.expect('Freiberufler sieht keine Bürodaten', (select count(*) from 
 select test.expect('Freiberufler ändert die Bürodaten nicht', test.affected($$update public.buero_daten set name = 'X'$$), 0);
 select test.expect('Freiberufler ändert den Standard-Baugrundgutachter nicht', test.affected($$update public.buero_daten set gutachter_name = 'X'$$), 0);
 select test.expect('Freiberufler sieht keine Planungsprotokolle, auch nicht seines Projekts', (select count(*) from public.planungsprotokolle), 0);
+select test.throws('Freiberufler löscht kein Planungsprotokoll', $$select public.delete_planungsprotokoll((select id from public.planungsprotokolle limit 1))$$);
+select test.throws('Freiberufler löscht auch mit bekannter Nummer nicht', $$select public.delete_planungsprotokoll('a0000000-0000-4000-8000-0000000000ff')$$);
 select test.throws('Freiberufler legt kein Planungsprotokoll an',
   $$insert into public.planungsprotokolle (project_id, vorlage, variante, erstellt_von) values ('a0000000-0000-4000-8000-000000000001', 'schwabenhaus', 'flach', auth.uid())$$);
 select test.expect('Freiberufler sieht keine Vorlagen im Speicher', (select count(*) from storage.objects where bucket_id = 'vorlagen'), 0);
@@ -1035,7 +1037,23 @@ select test.throws('Freiberufler setzt keine Beteiligten', $$select public.updat
 select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-0000000000a4', true);
 select test.expect('Ohne Rolle: keine Bürodaten', (select count(*) from public.buero_daten), 0);
 select test.expect('Ohne Rolle: keine Planungsprotokolle', (select count(*) from public.planungsprotokolle), 0);
+select test.throws('Ohne Rolle: kein Planungsprotokoll löschen', $$select public.delete_planungsprotokoll('a0000000-0000-4000-8000-0000000000ff')$$);
 select test.expect('Ohne Rolle: keine Vorlagen', (select count(*) from storage.objects where bucket_id = 'vorlagen'), 0);
+
+-- Eine Fassung löschen (Migration 0032): Mitarbeiterin darf, Zeile und Dokument gehen, der Pfad kommt zurück, der Verlauf vermerkt es
+select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-0000000000a2', true);
+insert into public.documents (project_id, name, storage_path, folder_path, uploaded_by)
+values ('a0000000-0000-4000-8000-000000000001', 'Planungsprotokoll_weg.pdf', 'a0000000-0000-4000-8000-000000000001/pp/weg.pdf', '08 Bauantrag', auth.uid());
+insert into public.planungsprotokolle (project_id, vorlage, variante, erstellt_von, dokument_id)
+  select 'a0000000-0000-4000-8000-000000000001', 'schwabenhaus', 'flach', auth.uid(), id from public.documents where name = 'Planungsprotokoll_weg.pdf';
+select test.throws('Unbekanntes Protokoll löschen meldet einen Fehler', $$select public.delete_planungsprotokoll('a0000000-0000-4000-8000-0000000000ff')$$);
+select test.expect('Mitarbeiterin löscht eine Fassung und bekommt den Speicherpfad',
+  (select count(*) from (select public.delete_planungsprotokoll((select pp.id from public.planungsprotokolle pp join public.documents d on d.id = pp.dokument_id where d.name = 'Planungsprotokoll_weg.pdf')) as pfad) x where pfad = 'a0000000-0000-4000-8000-000000000001/pp/weg.pdf'), 1);
+select test.expect('… die Fassung ist weg, die andere bleibt', (select count(*) from public.planungsprotokolle), 1);
+select test.expect('… das Dokument ist weg, das der anderen Fassung bleibt', (select count(*) from public.documents where name like 'Planungsprotokoll_%'), 1);
+select test.expect('… der Verlauf vermerkt das Löschen', (select count(*) from public.activities where text = 'Planungsprotokoll_weg.pdf entfernt'), 1);
+select test.throws('Direkt löschen geht weiterhin nicht', $$delete from public.planungsprotokolle$$);
+select test.throws('Dokumente direkt löschen geht weiterhin nicht', $$delete from public.documents$$);
 
 -- Projekt löschen nimmt Protokolle und ihre Dokumente mit
 select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-0000000000a1', true);

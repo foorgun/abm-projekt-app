@@ -189,6 +189,37 @@ describe("PlanungsprotokollTab: Angaben für Seite 1", () => {
     expect(host.querySelector(".form-error")).toBeNull();
   });
 
+  it("Erstellte Fassung löschen: erst nach Rückfrage, Abbrechen lässt alles stehen", async () => {
+    const d = await repo.load(ADMIN);
+    const p = d.projects.find((x) => vorlageFuerFirma(d.companies.find((c) => c.id === x.companyId)?.name))!;
+    projectId = p.id;
+    const pdf = new Blob(["%PDF-1.4"], { type: "application/pdf" });
+    await repo.savePlanungsprotokoll({ projectId: p.id, vorlage: "schwabenhaus", variante: "bearbeitbar", fileName: "Planungsprotokoll_weg.pdf", blob: pdf });
+    await repo.savePlanungsprotokoll({ projectId: p.id, vorlage: "schwabenhaus", variante: "flach", fileName: "Planungsprotokoll_bleibt.pdf", blob: pdf });
+    await anzeigen();
+    const zeilen = () => host.querySelectorAll('table[aria-label="Erstellte Planungsprotokolle"] tbody tr, [aria-label="Erstellte Planungsprotokolle"] tbody tr').length;
+    const fassungen = async () => (await repo.load(ADMIN)).planungsprotokolle.filter((x) => x.projectId === p.id).length;
+    expect(await fassungen()).toBe(2);
+    const loeschKnopf = () => [...host.querySelectorAll("button")].find((b) => /Bearbeitbare.* löschen$|bearbeitbar.* löschen$/i.test(b.getAttribute("aria-label") ?? "")) as HTMLButtonElement;
+    // Abbrechen: nichts passiert
+    await act(async () => loeschKnopf().click());
+    expect(host.querySelector('[role="dialog"]')?.textContent).toContain("Planungsprotokoll_weg.pdf");
+    expect(host.querySelector('[role="dialog"]')?.textContent).toContain("nicht rückgängig");
+    await act(async () => knopf(/^Abbrechen/).click());
+    expect(host.querySelector('[role="dialog"]')).toBeNull();
+    expect(await fassungen()).toBe(2);
+    // Bestätigen: genau diese Fassung und ihr Dokument sind weg
+    await act(async () => loeschKnopf().click());
+    await act(async () => knopf(/^Endgültig löschen/).click());
+    await warten();
+    const nach = await repo.load(ADMIN);
+    expect(nach.planungsprotokolle.filter((x) => x.projectId === p.id).map((x) => x.variante)).toEqual(["flach"]);
+    expect(nach.documents.some((x) => x.name === "Planungsprotokoll_weg.pdf")).toBe(false);
+    expect(nach.documents.some((x) => x.name === "Planungsprotokoll_bleibt.pdf")).toBe(true);
+    expect(host.querySelector('[role="dialog"]')).toBeNull();
+    expect(zeilen()).toBeGreaterThan(0);
+  });
+
   it("Angaben zum Bauvorhaben: Haustyp schlägt die Gebäudeklasse vor, gespeichert bei den Standortangaben; „Alle übernehmen“ behält sie und leitet den Lärmpegelbereich ab", async () => {
     await anzeigen();
     const feld = (t: string) => host.ownerDocument.getElementById(`bv-${projectId}-${t}`) as HTMLSelectElement;
