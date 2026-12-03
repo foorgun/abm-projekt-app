@@ -6108,7 +6108,8 @@ li:first-child > .doc-card {
 /* Sprungziele aus dem Fenster: nicht unter der festen Kopfzeile landen */
 #pp-angaben,
 #pp-standort,
-#pp-bauvorhaben {
+#pp-bauvorhaben,
+#ev-bauvorhaben {
   scroll-margin-top: 5rem;
 }
 

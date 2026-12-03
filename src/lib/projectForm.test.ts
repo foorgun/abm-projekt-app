@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildDemoDataset } from "../data/demoData";
-import { anfrageOhneBauherr, cleanMasterName, followupForMissingInfo, followupKey, FOLLOWUP_DUE_DAYS, infoStateOfNew, missingProjectInfo, validateNewProject, type ProjectInfoState } from "./projectForm";
+import { anfrageOhneBauherr, cleanMasterName, followupForMissingInfo, followupKey, FOLLOWUP_DUE_DAYS, HAUSBAU_MAX, infoStateOfNew, missingProjectInfo, validateNewProject, type ProjectInfoState } from "./projectForm";
 import type { NewProject } from "./repo";
 
 const db = buildDemoDataset("2026-10-10");
@@ -24,8 +24,19 @@ describe("Formular Neues Projekt", () => {
   });
 
   it("eingetragene Werte werden weiter auf ihr Format geprüft", () => {
-    const e = validateNewProject({ ...ok, abmNr: "8161/9", hausbauNr: "26-xx", intakeMonth: "2026-10-15" }, db.projects);
+    const e = validateNewProject({ ...ok, abmNr: "8161/9", hausbauNr: "ohne Ziffer", intakeMonth: "2026-10-15" }, db.projects);
     expect(Object.keys(e).sort()).toEqual(["abmNr", "hausbauNr", "intakeMonth"]);
+  });
+
+  it("Hausbau-Nr.: Formate der Hausbaufirmen werden angenommen, Unsinn nicht", () => {
+    for (const nr of ["HB-26118", "BZ-2024-1234", "SH 24/0815", "123456", "LH_12345.A", "26-xx", "ÖZ-7"]) {
+      expect(validateNewProject({ ...ok, hausbauNr: nr }, db.projects), nr).toEqual({});
+    }
+    expect(validateNewProject({ ...ok, hausbauNr: "ohne Ziffer" }, db.projects).hausbauNr).toMatch(/Ziffer/);
+    expect(validateNewProject({ ...ok, hausbauNr: "HB#26118" }, db.projects).hausbauNr).toMatch(/Ziffer/);
+    expect(validateNewProject({ ...ok, hausbauNr: "-26118" }, db.projects).hausbauNr).toMatch(/Ziffer/);
+    expect(validateNewProject({ ...ok, hausbauNr: "1".repeat(HAUSBAU_MAX + 1) }, db.projects).hausbauNr).toMatch(/Zeichen/);
+    expect(validateNewProject({ ...ok, hausbauNr: "1".repeat(HAUSBAU_MAX) }, db.projects)).toEqual({});
   });
 
   it("vergebene ABM-Nr. wird erkannt, wenn eine eingetragen ist", () => {

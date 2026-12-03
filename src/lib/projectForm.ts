@@ -9,7 +9,13 @@ import type { Project } from "./types";
 
 export type ProjectFormErrors = Partial<Record<"bauherrLabel" | "abmNr" | "hausbauNr" | "intakeMonth" | "email", string>>;
 
-const HAUSBAU_RE = /^[A-Za-z]{1,4}-?\d{3,8}$/;
+/**
+ * Hausbau-Nr.: jede Hausbaufirma hat ihr eigenes Format (z. B. "HB-26118", "BZ-2024-1234", "SH 24/0815", "123456").
+ * Deshalb nur grob: Buchstaben, Ziffern, Leerzeichen und - / . _, mindestens eine Ziffer, höchstens HAUSBAU_MAX Zeichen.
+ * Das frühere enge Muster (1–4 Buchstaben, Bindestrich, 3–8 Ziffern) hat echte Nummern abgewiesen (Rückmeldung ABM 03.12.2026).
+ */
+export const HAUSBAU_MAX = 40;
+const HAUSBAU_RE = /^(?=.*\d)[A-Za-z0-9ÄÖÜäöüß][A-Za-z0-9ÄÖÜäöüß .\/_-]*$/;
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
 /** Prüft die Angaben zu einem Projekt. `existing` ohne das Projekt selbst übergeben, wenn ein bestehendes bearbeitet wird. */
@@ -50,7 +56,9 @@ export function validateProjectFields(
     }
   }
   const hb = input.hausbauNr?.trim();
-  if (hb && !HAUSBAU_RE.test(hb)) e.hausbauNr = "Format: Buchstaben und Ziffern, z. B. HB-26118.";
+  if (hb && (hb.length > HAUSBAU_MAX || !HAUSBAU_RE.test(hb))) {
+    e.hausbauNr = hb.length > HAUSBAU_MAX ? `Höchstens ${HAUSBAU_MAX} Zeichen.` : "Buchstaben, Ziffern, Leerzeichen und - / . _ mit mindestens einer Ziffer, z. B. HB-26118 oder 2024/0815.";
+  }
   if (input.intakeMonth && !/^\d{4}-\d{2}-01$/.test(input.intakeMonth)) e.intakeMonth = "Bitte einen gültigen Monat wählen.";
   const mail = input.email?.trim();
   if (mail && !EMAIL_RE.test(mail)) e.email = "Bitte eine gültige E-Mail-Adresse eintragen.";
