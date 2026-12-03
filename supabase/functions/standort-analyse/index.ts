@@ -8,7 +8,7 @@
 // Aufrufen darf nur, wer angemeldet ist und in user_roles die Rolle admin oder mitarbeiter hat.
 
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { analysieren, anfrageAusProjekt, laermKarte, legendeLesen, MAX_ANALYSEN_PRO_TAG, parseKarte, parseProjektId, tagesbeginn, TIMEOUT_MS, USER_AGENT, type Dienste, type LaermKarteAntwort, type StandortFehler } from "./logic.ts";
+import { analysieren, anfrageAusProjekt, istPhotonUrl, laermKarte, legendeLesen, MAX_ANALYSEN_PRO_TAG, parseKarte, parsePhotonAntworten, parseProjektId, PhotonNoetig, tagesbeginn, TIMEOUT_MS, USER_AGENT, type Dienste, type LaermKarteAntwort, type StandortFehler } from "./logic.ts";
 import { GEMEINDEN } from "./gemeinden.ts";
 import { VERWALTUNGEN, VERWALTUNGEN_STAND } from "./verwaltungen.ts";
 import { ERDBEBEN, ERDBEBEN_BY_KREISE, SCHNEELAST } from "./zonen.ts";
@@ -104,10 +104,17 @@ Deno.serve(async (req) => {
     });
     if (!anfrage) return json(fehler, 422);
 
+    // Photon-Antworten kommen vom Browser mit (Photon sperrt die Server von Supabase, siehe PhotonNoetig in logic.ts)
+    const photon = parsePhotonAntworten(body);
     const dienste: Dienste = {
       jetzt: () => new Date(),
       warten: (ms) => new Promise((r) => setTimeout(r, ms)),
       async holen(url) {
+        if (istPhotonUrl(url)) {
+          const text = photon[url];
+          if (text === undefined) throw new PhotonNoetig(url);
+          return text;
+        }
         const res = await fetch(url, { headers: { "user-agent": USER_AGENT }, signal: AbortSignal.timeout(TIMEOUT_MS) });
         const text = await res.text();
         if (!res.ok) throw new Error(`HTTP ${res.status}`);

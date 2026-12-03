@@ -14,6 +14,12 @@ export const WEITERE_BAUHERREN = [
 /** Namensfelder aller Bauherren, der erste vorne. */
 export const NAMENS_FELDER = [{ nr: 1, label: "Bauherr 1", name: "name", vorname: "vorname", nachname: "nachname" }, ...WEITERE_BAUHERREN] as const;
 
+/**
+ * Nur Bauherr 2 kann eine eigene Anschrift haben (selten, z. B. getrennte Wohnsitze; Migration 0033). Einzeilig wie die
+ * Anschrift von Bauherr 1. Leer heißt: Es gilt die Anschrift von Bauherr 1, so wie bei Bauherr 3 und 4 immer.
+ */
+export const ANSCHRIFT2 = "address2" as const;
+
 export type WeitererBauherrKey = (typeof WEITERE_BAUHERREN)[number]["name" | "vorname" | "nachname" | "phone" | "email"];
 export type NamensKey = (typeof NAMENS_FELDER)[number]["name" | "vorname" | "nachname"];
 /** Nur die Teile (Vorname, Nachname), nicht der zusammengesetzte Name. */
@@ -21,7 +27,7 @@ export type NamensTeilKey = (typeof NAMENS_FELDER)[number]["vorname" | "nachname
 export const NAMENS_TEILE: ReadonlySet<string> = new Set(NAMENS_FELDER.flatMap((b) => [b.vorname, b.nachname]));
 
 /** Die Felder der weiteren Bauherren, soweit eingetragen (auch aus Formularständen). */
-export type WeitereBauherrenWerte = Partial<Record<WeitererBauherrKey, string | null>> | Partial<Pick<BauherrContact, WeitererBauherrKey>>;
+export type WeitereBauherrenWerte = Partial<Record<WeitererBauherrKey | typeof ANSCHRIFT2, string | null>> | Partial<Pick<BauherrContact, WeitererBauherrKey | typeof ANSCHRIFT2>>;
 
 /**
  * Wie viele weitere Bauherren das Formular zeigt: so viele wie angefordert, mindestens aber bis zum letzten ausgefüllten.
@@ -30,7 +36,8 @@ export type WeitereBauherrenWerte = Partial<Record<WeitererBauherrKey, string | 
 export function weitereSichtbar(werte: WeitereBauherrenWerte | null | undefined, angefordert: number): number {
   let n = Math.min(Math.max(angefordert, 0), WEITERE_BAUHERREN.length);
   WEITERE_BAUHERREN.forEach((b, i) => {
-    if (werte?.[b.name] || werte?.[b.vorname] || werte?.[b.nachname] || werte?.[b.phone] || werte?.[b.email]) n = Math.max(n, i + 1);
+    const eigeneAnschrift = b.nr === 2 && werte?.[ANSCHRIFT2];
+    if (werte?.[b.name] || werte?.[b.vorname] || werte?.[b.nachname] || werte?.[b.phone] || werte?.[b.email] || eigeneAnschrift) n = Math.max(n, i + 1);
   });
   return n;
 }

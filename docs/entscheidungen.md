@@ -696,7 +696,7 @@ Anlass: Wunsch von ABM, Bauherren als „Bauherr 1: Vorname, Nachname / Bauherr 
   wird sie beim nächsten Speichern der Kachel „Kontakt Bauherr“: aus „Familie Nagel“ wird dann „Nagel“ (Wunsch von ABM:
   kein „Familie“ mehr, nur Vorname und Nachname). Demo- und Testdaten nutzen erfundene Vornamen.
 - **Bauherr 2 steht immer im Formular**, Bauherr 3 und 4 auf Knopfdruck. Telefon und E-Mail stehen beim jeweiligen
-  Bauherrn; die Wohnanschrift bleibt eine (die von Bauherr 1).
+  Bauherrn; die Wohnanschrift bleibt eine (die von Bauherr 1) – seit Migration 0033 mit einer Ausnahme für Bauherr 2, siehe unten.
 - **Firmen als Bauherr:** Firmenname ins Feld Nachname, Vorname leer lassen.
 
 ## Anfrage aus einer Mail (.eml)
@@ -1050,3 +1050,39 @@ Bisher galt für Protokolle „kein Löschen“ (0014).
 - **Bauvorhaben in der Einverständniserklärung:** Das Feld gab es, aber als eigene Karte unter der Liste der Fassungen; es wurde
   nicht gefunden. Die Karte steht jetzt direkt unter der Hauptkarte, die Vorschauzeile und der Hinweis „Noch leer“ verlinken
   dorthin (Sprung mit Fokus ins Feld).
+
+## Eigene Anschrift für Bauherr 2 (03.12.2026, Migration 0033)
+
+Wunsch ABM: Bauherr 2 wohnt selten woanders als Bauherr 1 (getrennte Wohnsitze), das soll sich eintragen lassen.
+Bisher galt für alle Bauherren eine Anschrift, die von Bauherr 1 (0013, 0024).
+
+- **Nur Bauherr 2**, nicht 3 und 4: So war es gewünscht, und jede weitere Anschrift wäre eine eigene Spalte. Für Bauherr 3
+  und 4 gilt weiter die Anschrift von Bauherr 1.
+- **Eine Spalte `bauherren.address2`**, einzeilig wie `address` bei Bauherr 1 („Straße, PLZ Ort“) und bei den Kontaktdaten:
+  Freiberufler sehen sie nie (Zeilenregel `bauherren_staff`). Getrennte Felder (Straße/PLZ/Ort) gibt es dafür nicht; wo
+  Straße und Ort einzeln gebraucht werden, wird die Zeile geteilt, wie bei älteren Einträgen von Bauherr 1.
+- **Leer heißt „wohnt bei Bauherr 1“**, nicht „fehlt“: In der Kachel „Kontakt Bauherr“ erscheint die Zeile nur, wenn etwas
+  eingetragen ist, und im Formular steht statt des Felds der Knopf „Eigene Anschrift für Bauherr 2“ (selten gebraucht).
+- **Einverständniserklärung:** Hat Bauherr 2 eine eigene Anschrift, steht er im Kopf unter „Bauherrschaft“ mit eigenem Namen
+  und eigener Anschrift, die übrigen Bauherren bleiben zusammen in der ersten Zeile. Der Kopf wird dadurch drei Zeilen
+  höher; der großzügige Abstand vor „Aufgestellt“ gibt sie her, damit die Erklärung auf einer Seite bleibt (Test prüft den
+  Abstand zum Blattrand). Ohne Namen von Bauherr 2 gibt es keinen zweiten Block.
+- **Planungsprotokoll unverändert:** Das Formular hat genau ein Feld für Straße und PLZ/Ort der Bauherrschaft; dort steht
+  weiter die Anschrift von Bauherr 1.
+- **Auslesen aus Dokumenten füllt das Feld nicht.** Eine zweite Anschrift steht praktisch nie im Vertrag; sie wird von Hand
+  eingetragen.
+- **Reihenfolge beim Ausrollen: erst die Migration, dann das Frontend.** Die Abfrage der Kontaktdaten nennt die neue Spalte;
+  ohne 0033 schlägt das Laden der Bauherren fehl.
+
+## Adresssuche aus dem Browser; App lädt sich nach Updates neu (03.12.2026)
+
+- **Photon sperrt Supabase.** Ein Projekt in BW bekam keine Gemeinde, PLZ und Erdbebenzone mehr: Die Adresssuche Photon
+  antwortet den Edge Functions seit Ende November mit HTTP 403 (auch aus Frankfurt), Nominatim ebenso; alle anderen
+  Dienste gehen. Entschieden mit ABM: **Der Browser holt die Photon-Antworten** (Büro-Anschluss, CORS erlaubt), die
+  Funktion wertet sie wie bisher aus (`photon_noetig` → Abruf → erneuter Aufruf, höchstens drei Runden). Kein neuer
+  Anbieter, kein Schlüssel, gleicher Datenfluss wie zuvor, zusätzlich sieht komoot die Büro-IP. Nicht gewählt: Dienst mit
+  API-Schlüssel (neuer Anbieter, AVV) und Proxy über Cloudflare (mehr Infrastruktur, Sperre ungewiss). Details in
+  `docs/standort-analyse.md`.
+- **Nach einem Update einmal neu laden.** Ein Browser mit der alten Seite bekam nach dem Deploy „Failed to fetch
+  dynamically imported module“ (die Dateinamen tragen Prüfsummen). `main.tsx` lädt die Seite bei diesem Fehler einmal
+  neu (Merker im sessionStorage gegen Schleifen).

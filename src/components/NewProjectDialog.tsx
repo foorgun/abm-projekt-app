@@ -34,7 +34,7 @@ import { anfrageTextOf, berlinDay, isEmlFile, MAIL_FOLDER, matchSender, readEml,
 import { extractProjectFromMail, MAIL_DRAFT_FIELDS } from "../lib/mail/extractMail";
 import { demoAnfrageEml } from "../lib/mail/fixtures";
 import { folgeAnschrift } from "../lib/projectEdit";
-import { namensFormKey, namenTeilen, WEITERE_BAUHERREN, weitereSichtbar } from "../lib/weitereBauherren";
+import { ANSCHRIFT2, namensFormKey, namenTeilen, WEITERE_BAUHERREN, weitereSichtbar } from "../lib/weitereBauherren";
 import { anfrageOhneBauherr, infoStateOfNew, missingProjectInfo, validateNewProject, type ProjectFormErrors } from "../lib/projectForm";
 import { projectTitle } from "../lib/projects";
 import type { NewProject } from "../lib/repo";
@@ -339,6 +339,8 @@ function NewProjectDialog({ onClose, draftId, request }: { onClose: () => void; 
   const [edited, setEdited] = useState<ReadonlySet<string>>(new Set(resumed?.form.edited ?? []));
   /** Weitere Bauherren, für die Felder angefordert wurden (Bauherr 2 bis 4; Bauherr 2 steht immer da) */
   const [weitereAngefordert, setWeitereAngefordert] = useState(1);
+  // Eigene Anschrift für Bauherr 2: selten, deshalb erst auf Wunsch im Formular
+  const [anschrift2Angefordert, setAnschrift2Angefordert] = useState(false);
   const [dropActive, setDropActive] = useState(false);
   const [fileError, setFileError] = useState<string | null>(null);
   /** Hineingezogene Mails; sie liegen nur im Dialog (nicht im Entwurf) und werden beim Anlegen abgelegt */
@@ -419,6 +421,7 @@ function NewProjectDialog({ onClose, draftId, request }: { onClose: () => void; 
     });
   };
   const weitere = weitereSichtbar(v.bauherr, weitereAngefordert);
+  const anschrift2 = anschrift2Angefordert || Boolean(v.bauherr?.[ANSCHRIFT2]);
   const similar = draft
     ? similarProjects({ bauherrLabel: v.bauherrLabel, buildingAddress: v.bauherr?.buildingAddress ?? null, flurstueck: v.flurstueck, gemarkung: v.gemarkung }, projects, data?.bauherren ?? [])
     : [];
@@ -1232,6 +1235,22 @@ function NewProjectDialog({ onClose, draftId, request }: { onClose: () => void; 
                     {b.nr === 2 && <Src k="email2" />}
                   </Field>
                 </div>
+                {b.nr === 2 &&
+                  (anschrift2 ? (
+                    <Field label="Wohnanschrift (Bauherr 2)" htmlFor="np-anschrift2" hint="Nur, wenn Bauherr 2 nicht bei Bauherr 1 wohnt.">
+                      <Input
+                        id="np-anschrift2"
+                        value={v.bauherr?.[ANSCHRIFT2] ?? ""}
+                        onChange={(e) => setContact({ [ANSCHRIFT2]: e.target.value || null })}
+                        placeholder="Straße, PLZ Ort"
+                        autoComplete="off"
+                      />
+                    </Field>
+                  ) : (
+                    <button type="button" className="hint-action form-more" onClick={() => setAnschrift2Angefordert(true)}>
+                      Eigene Anschrift für Bauherr 2
+                    </button>
+                  ))}
               </div>
             ))}
             {weitere < WEITERE_BAUHERREN.length && (

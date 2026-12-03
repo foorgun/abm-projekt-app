@@ -174,6 +174,22 @@ describe("Bearbeiten: neue Felder und Rollen", () => {
     expect(d.projects.find((x) => x.id === p.id)!.flur).toBe("3");
   });
 
+  it("eigene Anschrift für Bauherr 2: gespeichert, nicht genannt = unverändert, im Protokoll ohne Wert", async () => {
+    const r = repo();
+    const d0 = await r.load(admin);
+    const p = d0.projects[0];
+    const c = d0.bauherren.find((x) => x.projectId === p.id)!;
+    const base = { phone: c.phone, email: c.email, address: c.address, buildingAddress: c.buildingAddress };
+    await r.updateProject(p.id, { bauherr: { ...base, address2: " Ahornweg 4, 89073 Ulm " } });
+    const d1 = await r.load(admin);
+    expect(d1.bauherren.find((x) => x.projectId === p.id)!.address2).toBe("Ahornweg 4, 89073 Ulm");
+    expect(d1.activities.find((x) => x.projectId === p.id)?.text).toBe("Projektdaten geändert: Anschrift (Bauherr 2)");
+    await r.updateProject(p.id, { bauherr: base });
+    expect((await r.load(admin)).bauherren.find((x) => x.projectId === p.id)!.address2).toBe("Ahornweg 4, 89073 Ulm");
+    await r.updateProject(p.id, { bauherr: { ...base, address2: "" } });
+    expect((await r.load(admin)).bauherren.find((x) => x.projectId === p.id)!.address2).toBeNull();
+  });
+
   it("Vorname und Nachname: Name daraus gebildet, im Protokoll nur der Bauherr; nur geteilt ohne neuen Namen = kein Eintrag", async () => {
     const repo = createDemoRepo(TODAY, { delayMs: 0 });
     const d0 = await repo.load({ name: "Test", role: "admin" });
@@ -205,8 +221,9 @@ describe("Supabase: Zuordnung der Spalten", () => {
     const alt = bauherrJson({ phone: "1", email: null, address: null, buildingAddress: null });
     expect(alt).not.toHaveProperty("street");
     expect(alt).not.toHaveProperty("site_state");
-    const neu = bauherrJson({ phone: "1", email: null, address: null, buildingAddress: null, street: " Weg 1 ", siteState: "", sitePostalCode: "89134" });
-    expect(neu).toMatchObject({ street: "Weg 1", site_state: null, site_postal_code: "89134" });
+    expect(alt).not.toHaveProperty("address2");
+    const neu = bauherrJson({ phone: "1", email: null, address: null, buildingAddress: null, street: " Weg 1 ", siteState: "", sitePostalCode: "89134", address2: " Weg 2, 89073 Ulm " });
+    expect(neu).toMatchObject({ street: "Weg 1", site_state: null, site_postal_code: "89134", address2: "Weg 2, 89073 Ulm" });
   });
   it("Beteiligte und Protokolle aus Datenbankzeilen", () => {
     expect(toParty({ project_id: "p", role: "gas", name: "G", contact: null, phone: "1", fax: "2" })).toEqual({ projectId: "p", role: "gas", name: "G", contact: null, address: null, phone: "1", mobile: null, email: null, fax: "2" });

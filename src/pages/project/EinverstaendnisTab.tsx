@@ -52,7 +52,14 @@ export function EinverstaendnisTab({ project, data }: { project: Project; data: 
         <CardBody>
           <div className="pp-start">
             <dl className="dl ev-vorschau" aria-label="Vorschau der Angaben">
-              <Zeile label="Bauherrschaft">{zeilen([daten.bauherrschaft.namen, daten.bauherrschaft.strasse, daten.bauherrschaft.plzOrt])}</Zeile>
+              <Zeile label="Bauherrschaft">
+                {zeilen([
+                  daten.bauherrschaft.namen,
+                  daten.bauherrschaft.strasse,
+                  daten.bauherrschaft.plzOrt,
+                  ...(daten.bauherrschaft2 ? [daten.bauherrschaft2.namen, daten.bauherrschaft2.strasse, daten.bauherrschaft2.plzOrt] : []),
+                ])}
+              </Zeile>
               <Zeile label="Bauvorhaben" fehltText={<a href={`#${BAUVORHABEN_ANKER}`} onClick={(ev) => springen(ev, BAUVORHABEN_ANKER)}>fehlt, unten eintragen</a>}>
                 {daten.bauvorhaben}
               </Zeile>

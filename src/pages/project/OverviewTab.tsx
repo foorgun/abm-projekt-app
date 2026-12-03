@@ -12,7 +12,7 @@ import { isPilot } from "../../lib/appMode";
 import { formatMonth } from "../../lib/format";
 import { splitAnschrift } from "../../lib/planungsprotokoll/daten";
 import { PARTY_LABEL, planProjectUpdate } from "../../lib/projectEdit";
-import { NAMENS_FELDER, namenVorbelegen, WEITERE_BAUHERREN, weitereSichtbar } from "../../lib/weitereBauherren";
+import { ANSCHRIFT2, NAMENS_FELDER, namenVorbelegen, WEITERE_BAUHERREN, weitereSichtbar } from "../../lib/weitereBauherren";
 import { baubegleitungText } from "../../lib/projects";
 import { followupKey, missingProjectInfo } from "../../lib/projectForm";
 import type { ProjectPatch } from "../../lib/repo";
@@ -265,7 +265,7 @@ function BauherrenAnsicht({ contact, projektName }: { contact: BauherrContact; p
   const namen = namenVorbelegen(contact, projektName);
   const tel = (x: string | null | undefined) => x && <a href={`tel:${x.replace(/[^\d+]/g, "")}`}>{x}</a>;
   const mail = (x: string | null | undefined) => x && <a href={`mailto:${x}`}>{x}</a>;
-  const weitere = WEITERE_BAUHERREN.filter((b) => contact[b.name] || contact[b.phone] || contact[b.email]);
+  const weitere = WEITERE_BAUHERREN.filter((b) => contact[b.name] || contact[b.phone] || contact[b.email] || (b.nr === 2 && contact[ANSCHRIFT2]));
   return (
     <div className="bauherren-ansicht">
       <section aria-label="Bauherr 1">
@@ -284,6 +284,8 @@ function BauherrenAnsicht({ contact, projektName }: { contact: BauherrContact; p
           <dl className="dl">
             <Row label="Vorname">{namen[b.vorname]}</Row>
             <Row label="Nachname">{namen[b.nachname]}</Row>
+            {/* Eigene Anschrift nur, wenn eingetragen: sonst gilt die von Bauherr 1 (kein fehlender Wert) */}
+            {b.nr === 2 && contact[ANSCHRIFT2] && <Row label="Anschrift">{contact[ANSCHRIFT2]}</Row>}
             <Row label="Telefon">{tel(contact[b.phone])}</Row>
             <Row label="E-Mail">{mail(contact[b.email])}</Row>
           </dl>
@@ -564,6 +566,7 @@ function ContactForm({ project, data, contact, onClose }: { project: Project; da
   const [v, setV] = useState({
     ...start,
     address: contact?.address ?? "",
+    address2: contact?.address2 ?? "",
     phone: contact?.phone ?? "",
     email: contact?.email ?? "",
     phone2: contact?.phone2 ?? "",
@@ -576,6 +579,9 @@ function ContactForm({ project, data, contact, onClose }: { project: Project; da
   // Bauherr 2 steht hier immer im Formular; Bauherr 3 und 4 erst auf Wunsch oder wenn eingetragen
   const [weitereAngefordert, setWeitereAngefordert] = useState(1);
   const weitere = weitereSichtbar(v, weitereAngefordert);
+  // Eigene Anschrift für Bauherr 2: selten, deshalb erst auf Wunsch
+  const [anschrift2Angefordert, setAnschrift2Angefordert] = useState(false);
+  const anschrift2 = anschrift2Angefordert || Boolean(v.address2);
   const id = `pc-${project.id}`;
 
   function submit() {
@@ -587,7 +593,7 @@ function ContactForm({ project, data, contact, onClose }: { project: Project; da
       {
         ...projektName,
         // Die Bauadresse steht in der Kachel "Projektdaten" und bleibt hier unverändert
-        bauherr: { ...namen, address: v.address, phone: v.phone, email: v.email, buildingAddress: contact?.buildingAddress ?? null, phone2: v.phone2, email2: v.email2, phone3: v.phone3, email3: v.email3, phone4: v.phone4, email4: v.email4 },
+        bauherr: { ...namen, address: v.address, phone: v.phone, email: v.email, buildingAddress: contact?.buildingAddress ?? null, phone2: v.phone2, email2: v.email2, address2: v.address2, phone3: v.phone3, email3: v.email3, phone4: v.phone4, email4: v.email4 },
       },
       onClose,
     );
@@ -622,6 +628,16 @@ function ContactForm({ project, data, contact, onClose }: { project: Project; da
               <Input id={`${id}-addr`} value={v.address} onChange={(e) => setV({ ...v, address: e.target.value })} placeholder="Straße, PLZ Ort" autoComplete="off" />
             </Field>
           )}
+          {b.nr === 2 &&
+            (anschrift2 ? (
+              <Field label="Anschrift" htmlFor={`${id}-addr2`} hint="Nur, wenn Bauherr 2 nicht bei Bauherr 1 wohnt.">
+                <Input id={`${id}-addr2`} value={v.address2} onChange={(e) => setV({ ...v, address2: e.target.value })} placeholder="Straße, PLZ Ort" autoComplete="off" />
+              </Field>
+            ) : (
+              <button type="button" className="hint-action form-more" onClick={() => setAnschrift2Angefordert(true)}>
+                Eigene Anschrift für Bauherr 2
+              </button>
+            ))}
         </div>
       ))}
       {weitere < WEITERE_BAUHERREN.length && (

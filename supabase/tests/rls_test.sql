@@ -615,6 +615,20 @@ select public.update_project((select id from public.projects where bauherr_label
 select test.expect('Bearbeiten: dritter und vierter Bauherr bleiben, wenn nicht genannt',
   (select count(*) from public.bauherren where name = 'Jonas Hoffmann' and name3 = 'Lena Hoffmann' and name4 = 'Tom Hoffmann'), 1);
 
+-- Eigene Anschrift für Bauherr 2 (0033): gespeichert, wenn genannt; nicht genannt = unverändert
+select public.update_project((select id from public.projects where bauherr_label = 'Hoffmann'), '{}',
+  '{"name": "Jonas Hoffmann", "phone": "0731 000111", "address2": " Ahornweg 4, 89073 Ulm "}');
+select test.expect('Bearbeiten: eigene Anschrift von Bauherr 2 gespeichert (bereinigt)',
+  (select count(*) from public.bauherren where name = 'Jonas Hoffmann' and address2 = 'Ahornweg 4, 89073 Ulm'), 1);
+select public.update_project((select id from public.projects where bauherr_label = 'Hoffmann'), '{}',
+  '{"name": "Jonas Hoffmann", "phone": "0731 000111"}');
+select test.expect('Bearbeiten: eigene Anschrift von Bauherr 2 bleibt, wenn nicht genannt',
+  (select count(*) from public.bauherren where name = 'Jonas Hoffmann' and address2 = 'Ahornweg 4, 89073 Ulm'), 1);
+select public.update_project((select id from public.projects where bauherr_label = 'Hoffmann'), '{}',
+  '{"name": "Jonas Hoffmann", "phone": "0731 000111", "address2": ""}');
+select test.expect('Bearbeiten: eigene Anschrift von Bauherr 2 geleert',
+  (select count(*) from public.bauherren where name = 'Jonas Hoffmann' and address2 is null), 1);
+
 -- Vorname und Nachname getrennt (0024): gespeichert, wenn genannt; nicht genannt = unverändert
 select public.update_project((select id from public.projects where bauherr_label = 'Hoffmann'), '{}',
   '{"name": "Jonas Hoffmann", "vorname": " Jonas ", "nachname": "Hoffmann", "phone": "0731 000111", "vorname3": "Lena", "nachname3": "", "vorname4": "Tom", "nachname4": "Hoffmann"}');
@@ -686,6 +700,8 @@ select test.throws('Freiberufler darf nichts in einem fremden Projekt ablegen', 
 select test.expect('Freiberufler sieht den zweiten Bauherrn nicht', (select count(*) from public.bauherren where name2 is not null or name2 is null), 0);
 select test.expect('Freiberufler sieht dritten und vierten Bauherrn nicht', (select count(*) from public.bauherren where name3 is not null or name4 is not null), 0);
 select test.expect('Freiberufler ändert den dritten Bauherrn nicht', test.affected($$update public.bauherren set name3 = 'x'$$), 0);
+select test.expect('Freiberufler sieht die eigene Anschrift von Bauherr 2 nicht', (select count(*) from public.bauherren where address2 is not null or address2 is null), 0);
+select test.expect('Freiberufler ändert die eigene Anschrift von Bauherr 2 nicht', test.affected($$update public.bauherren set address2 = 'x'$$), 0);
 select test.expect('Freiberufler sieht Vor- und Nachnamen der Bauherren nicht', (select count(*) from public.bauherren where vorname is not null or nachname is not null or vorname2 is not null), 0);
 select test.expect('Freiberufler ändert keinen Vornamen', test.affected($$update public.bauherren set vorname = 'x', nachname2 = 'y'$$), 0);
 select test.expect('Freiberufler sieht Flurstück und Gemarkung seines Projekts (kein Kontaktdatum)', (select count(*) from public.projects where id = 'a0000000-0000-4000-8000-000000000001' and flurstueck is null), 1);

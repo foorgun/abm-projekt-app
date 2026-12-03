@@ -226,7 +226,7 @@ describe("Projekt anlegen mit wenigen Angaben, Stammdaten ergänzen", () => {
     const d = await repo.load({ name: "Test", role: "admin" });
     expect(d.tasks.filter((t) => t.projectId === p.id)).toHaveLength(0);
     expect(d.parties.filter((x) => x.projectId === p.id)).toEqual([{ projectId: p.id, role: "vermesser", name: "Vermessung Neu", contact: null }]);
-    expect(d.bauherren.find((b) => b.projectId === p.id)).toEqual({ projectId: p.id, name: "Vollmer", address: null, phone: "0731 1", email: null, buildingAddress: "Weg 1, Ulm", vorname: null, nachname: null, name2: null, vorname2: null, nachname2: null, phone2: null, email2: null,
+    expect(d.bauherren.find((b) => b.projectId === p.id)).toEqual({ projectId: p.id, name: "Vollmer", address: null, phone: "0731 1", email: null, buildingAddress: "Weg 1, Ulm", vorname: null, nachname: null, name2: null, vorname2: null, nachname2: null, phone2: null, email2: null, address2: null,
       name3: null, vorname3: null, nachname3: null, phone3: null, email3: null, name4: null, vorname4: null, nachname4: null, phone4: null, email4: null,
       street: null, postalCode: null, city: null, mobile: null, siteStreet: null, sitePostalCode: null, siteCity: null, siteDistrict: null, siteState: null });
   });
