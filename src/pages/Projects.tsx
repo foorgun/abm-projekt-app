@@ -46,6 +46,7 @@ import { groupingStorageKey, groupProjects, loadGrouping, saveGrouping, DEFAULT_
 import { allPhases, baubegleitungText } from "../lib/projects";
 import { useSession } from "../lib/session";
 import { useData } from "../lib/store";
+import { bauherrschaftLabel } from "../lib/weitereBauherren";
 import type { Project } from "../lib/types";
 
 const TAB_PATH: Record<ProjectTab, string> = { anfragen: "/projekte/anfragen", alle: "/projekte", aktiv: "/projekte/aktiv", abgeschlossen: "/projekte/abgeschlossen" };
@@ -184,6 +185,10 @@ export function Projects({ tab }: { tab: ProjectTab }) {
   ];
 
   const salesName = new Map((data?.salespeople ?? []).map((x) => [x.id, x.name]));
+  // Spalte "Bauherrschaft": Nachname von Bauherr 1, dahinter abweichende Nachnamen weiterer Bauherren.
+  // Freiberufler sehen keine Kontaktdaten (RLS): die Liste ist dann leer und es bleibt beim Projektnamen.
+  const bauherrOf = new Map((data?.bauherren ?? []).map((b) => [b.projectId, b]));
+  const bauherrschaft = (p: Project) => bauherrschaftLabel(p.bauherrLabel, bauherrOf.get(p.id));
   const toggleColumn: Column<Project> = {
     key: "verlauf",
     header: <span className="sr-only">Verlauf</span>,
@@ -254,7 +259,12 @@ export function Projects({ tab }: { tab: ProjectTab }) {
       // numerisch: erst Nummernkreis, dann Nummer (8185-633 vor 8185-1588)
       sortValue: (p) => abmSortKey(p.abmNr),
     },
-    bauherr: { key: "bauherr", header: COLUMN_LABEL.bauherr, render: (p) => (p.status === "anfrage" && tab !== "anfragen" ? <>{p.bauherrLabel} <StatusPill status={p.status} /></> : p.bauherrLabel), sortValue: (p) => p.bauherrLabel },
+    bauherr: {
+      key: "bauherr",
+      header: COLUMN_LABEL.bauherr,
+      render: (p) => (p.status === "anfrage" && tab !== "anfragen" ? <>{bauherrschaft(p)} <StatusPill status={p.status} /></> : bauherrschaft(p)),
+      sortValue: bauherrschaft,
+    },
     bl_ort: {
       key: "bl_ort",
       header: COLUMN_LABEL.bl_ort,

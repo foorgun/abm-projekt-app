@@ -75,7 +75,7 @@ export function teileName(name: string | null | undefined, nachnameHinweis?: str
   return { vorname: clean(rest.slice(0, i)), nachname: clean(rest.slice(i + 1)) };
 }
 
-type NamensWerte = Partial<Record<NamensKey, string | null>>;
+export type NamensWerte = Partial<Record<NamensKey, string | null>>;
 
 /**
  * Den zusammengesetzten Namen aus Vorname und Nachname bilden, für jeden Bauherrn, bei dem einer der Teile genannt ist.
@@ -127,4 +127,19 @@ export function namensFormKey(k: string): string {
   if (k === "name" || k === "vorname" || k === "nachname") return "bauherrName";
   const f = WEITERE_BAUHERREN.find((b) => b.vorname === k || b.nachname === k);
   return f ? f.name : k;
+}
+
+/**
+ * Beschriftung der Bauherrschaft für Listen: der Projektname (Nachname von Bauherr 1) und dahinter die Nachnamen
+ * der weiteren Bauherren, soweit sie abweichen – "Hoffmann & Sommer". Gleiche Nachnamen (Ehepaare) stehen nur einmal.
+ * Sind keine Kontaktdaten da (Freiberufler sehen sie nicht, RLS), bleibt es beim Projektnamen.
+ */
+export function bauherrschaftLabel(projektName: string, b?: NamensWerte | null): string {
+  const teile: string[] = [];
+  const dazu = (n: string | null) => {
+    if (n && !teile.some((t) => t.toLowerCase() === n.toLowerCase())) teile.push(n);
+  };
+  dazu(clean(projektName));
+  for (const f of WEITERE_BAUHERREN) dazu(clean(b?.[f.nachname]) ?? teileName(b?.[f.name]).nachname);
+  return teile.join(" & ") || projektName;
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { namenErgaenzen, namensFormKey, namenTeilen, namenVorbelegen, teileName, vollerName, weitereSichtbar } from "./weitereBauherren";
+import { bauherrschaftLabel, namenErgaenzen, namensFormKey, namenTeilen, namenVorbelegen, teileName, vollerName, weitereSichtbar } from "./weitereBauherren";
 
 describe("weitereSichtbar", () => {
   it("zeigt so viele wie angefordert, höchstens drei weitere", () => {
@@ -69,5 +69,28 @@ describe("Vorname und Nachname", () => {
   });
   it("Vor- und Nachname zählen als Änderung am Namen des jeweiligen Bauherrn", () => {
     expect(["name", "vorname", "nachname", "vorname2", "nachname4", "phone2"].map(namensFormKey)).toEqual(["bauherrName", "bauherrName", "bauherrName", "name2", "name4", "phone2"]);
+  });
+});
+
+describe("bauherrschaftLabel", () => {
+  it("nennt nur den Projektnamen, wenn es keinen zweiten Bauherrn gibt", () => {
+    expect(bauherrschaftLabel("Hoffmann")).toBe("Hoffmann");
+    expect(bauherrschaftLabel("Hoffmann", null)).toBe("Hoffmann");
+    expect(bauherrschaftLabel("Hoffmann", { nachname: "Hoffmann", nachname2: "  " })).toBe("Hoffmann");
+  });
+  it("hängt den abweichenden Nachnamen von Bauherr 2 an", () => {
+    expect(bauherrschaftLabel("Hoffmann", { nachname2: "Sommer" })).toBe("Hoffmann & Sommer");
+  });
+  it("nimmt den Nachnamen aus dem Namen, wenn er nicht getrennt gespeichert ist (Bestand)", () => {
+    expect(bauherrschaftLabel("Hoffmann", { name2: "Anna Sommer" })).toBe("Hoffmann & Sommer");
+    expect(bauherrschaftLabel("Hoffmann", { name2: "Sommer, Anna" })).toBe("Hoffmann & Sommer");
+  });
+  it("nennt den gleichen Nachnamen nur einmal (Ehepaar), Groß- und Kleinschreibung egal", () => {
+    expect(bauherrschaftLabel("Hoffmann", { nachname2: "Hoffmann" })).toBe("Hoffmann");
+    expect(bauherrschaftLabel("Hoffmann", { nachname2: "hoffmann" })).toBe("Hoffmann");
+  });
+  it("nimmt auch Bauherr 3 und 4 mit, jeden Nachnamen nur einmal", () => {
+    expect(bauherrschaftLabel("Hoffmann", { nachname2: "Sommer", nachname3: "Sommer", nachname4: "Kaya" })).toBe("Hoffmann & Sommer & Kaya");
+    expect(bauherrschaftLabel("Hoffmann", { nachname3: "Kaya" })).toBe("Hoffmann & Kaya");
   });
 });

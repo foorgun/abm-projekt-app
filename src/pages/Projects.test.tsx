@@ -4,6 +4,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { buildDemoDataset } from "../data/demoData";
 import { createDemoRepo } from "../lib/demoRepo";
 import type { Repo } from "../lib/repo";
 import { SessionProvider } from "../lib/session";
@@ -169,6 +170,34 @@ describe("Projektliste: Projekt öffnen", () => {
     const row = toggles()[0].closest("tr")!;
     await click(row.querySelector("td:nth-child(3)")!);
     expect(ort()).toMatch(/^\/projekte\/[^/?]+$/);
+  });
+});
+
+describe("Projektliste: Spalte Bauherrschaft", () => {
+  const db = buildDemoDataset("2026-10-24");
+  // Zelle "Bauherrschaft" der einzigen Zeile (Standardspalten: Pfeil, Nr., Firma, ABM-Nr., Bauherrschaft)
+  const zelle = () => host.querySelector("tbody tr td:nth-child(5)")?.textContent?.trim();
+  const suche = async (p: { abmNr: string | null }) => await render(`/projekte?q=${encodeURIComponent(p.abmNr!)}`);
+
+  it("nennt beide Nachnamen, wenn Bauherr 2 anders heißt", async () => {
+    const paar = db.bauherren.find((b) => b.nachname2 && b.nachname2 !== b.nachname)!;
+    const p = db.projects.find((x) => x.id === paar.projectId && x.abmNr)!;
+    await suche(p);
+    expect(zelle()).toBe(`${p.bauherrLabel} & ${paar.nachname2}`);
+  });
+
+  it("nennt den Nachnamen nur einmal, wenn Bauherr 2 genauso heißt", async () => {
+    const paar = db.bauherren.find((b) => b.nachname2 && b.nachname2 === b.nachname)!;
+    const p = db.projects.find((x) => x.id === paar.projectId && x.abmNr)!;
+    await suche(p);
+    expect(zelle()).toBe(p.bauherrLabel);
+  });
+
+  it("ohne zweiten Bauherrn bleibt es beim Projektnamen", async () => {
+    const allein = db.bauherren.find((b) => !b.nachname2)!;
+    const p = db.projects.find((x) => x.id === allein.projectId && x.abmNr)!;
+    await suche(p);
+    expect(zelle()).toBe(p.bauherrLabel);
   });
 });
 
