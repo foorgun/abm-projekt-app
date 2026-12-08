@@ -8,6 +8,7 @@ import { Button, Card, Checkbox, Dialog, ErrorState, Field, Input, Select, Skele
 import type { Alert } from "../lib/alerts";
 import { formatDate } from "../lib/format";
 import { matchesQuery, teamCode } from "../lib/projectFilters";
+import { bauherrNachnamen, bauherrschaftLabel } from "../lib/weitereBauherren";
 import { allStages, phaseOf, stageMoveTarget, stageOf, type Stage } from "../lib/projects";
 import { useSession } from "../lib/session";
 import { BAUBEGLEITUNG_STAGE, type StepDefinition } from "../lib/steps";
@@ -68,12 +69,14 @@ export function Pipeline() {
   }
 
   const companyName = new Map((data?.companies ?? []).map((c) => [c.id, c.name]));
+  // Nachnamen weiterer Bauherren mitsuchen. Ohne Kontaktdaten (Freiberufler, RLS) bleibt es beim Projektnamen.
+  const bauherrOf = new Map((data?.bauherren ?? []).map((b) => [b.projectId, b]));
   const projects = (data?.projects ?? []).filter(
     (p) =>
       p.status === "aktiv" &&
       (!company || p.companyId === company) &&
       (!architect || p.architectId === architect) &&
-      matchesQuery(p, q, p.companyId ? companyName.get(p.companyId) : null),
+      matchesQuery(p, q, p.companyId ? companyName.get(p.companyId) : null, bauherrNachnamen(p.bauherrLabel, bauherrOf.get(p.id))),
   );
   const byStage = new Map<string, Project[]>(stages.map((st) => [st.name, []]));
   // Innerhalb der Stufe: weiter fortgeschrittene Projekte oben
@@ -194,7 +197,7 @@ export function Pipeline() {
                         >
                           <div className="board-card-top">
                             <Link to={`/projekte/${p.id}`} className="board-card-title" draggable={false}>
-                              {p.bauherrLabel}
+                              {bauherrschaftLabel(p.bauherrLabel, bauherrOf.get(p.id))}
                             </Link>
                             <WarnIcon alerts={alertsByProject.get(p.id) ?? []} />
                           </div>

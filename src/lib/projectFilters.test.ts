@@ -36,6 +36,24 @@ describe("Suche", () => {
     expect(matchesQuery(p, "mueller")).toBe(true);
     expect(matchesQuery(p, "Müll")).toBe(true);
   });
+
+  it("findet auch den Nachnamen weiterer Bauherren", () => {
+    expect(matchesQuery(reinhardt, "Sommer")).toBe(false);
+    expect(matchesQuery(reinhardt, "Sommer", null, ["Reinhardt", "Sommer"])).toBe(true);
+    expect(matchesQuery(reinhardt, "somm", null, ["Reinhardt", "Sommer"])).toBe(true);
+    // beide Namen zusammen bleiben ein Treffer, zwei verschiedene Bauherren nicht
+    expect(matchesQuery(reinhardt, "Reinhardt Sommer", null, ["Reinhardt", "Sommer"])).toBe(true);
+    expect(matchesQuery(reinhardt, "Sommer Ulm", null, ["Reinhardt", "Sommer"])).toBe(true);
+    expect(matchesQuery(reinhardt, "Sommer Senden", null, ["Reinhardt", "Sommer"])).toBe(false);
+  });
+
+  it("findet den zweiten Bauherrn über die Projektliste; ohne Kontaktdaten (Freiberufler) nicht", () => {
+    const paar = db.bauherren.find((b) => b.nachname2 && b.nachname2 !== b.nachname)!;
+    const f = { ...DEFAULT_FILTERS, q: paar.nachname2! };
+    const mit = filterProjects(db.projects, "alle", f, { ...ctx, bauherren: db.bauherren });
+    expect(mit.map((p) => p.id)).toContain(paar.projectId);
+    expect(filterProjects(db.projects, "alle", f, ctx).map((p) => p.id)).not.toContain(paar.projectId);
+  });
 });
 
 describe("Filter", () => {

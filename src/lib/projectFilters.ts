@@ -6,7 +6,8 @@ import { todayIso } from "./format";
 import { browserStore, type KeyValueStore } from "./projectColumns";
 import { phaseOf, progressOf } from "./projects";
 import type { StepDefinition } from "./steps";
-import type { Company, Project, Task, TeamMember } from "./types";
+import type { BauherrContact, Company, Project, Task, TeamMember } from "./types";
+import { bauherrNachnamen } from "./weitereBauherren";
 
 export type ProjectTab = "anfragen" | "alle" | "aktiv" | "abgeschlossen";
 export type ProjectSort = "eingang" | "abm" | "bauherr" | "fortschritt";
@@ -35,11 +36,14 @@ export function compactText(s: string): string {
     .replace(/[\s\-–._/]+/g, "");
 }
 
-/** Treffer, wenn jedes Suchwort in Bauherr, ABM-Nr., Hausbau-Nr., Ort oder Firma vorkommt. */
-export function matchesQuery(p: Project, q: string, companyName?: string | null): boolean {
+/**
+ * Treffer, wenn jedes Suchwort in einem der Bauherren-Nachnamen, der ABM-Nr., der Hausbau-Nr., dem Ort oder der Firma
+ * vorkommt. `nachnamen` sind die Nachnamen aller Bauherren (bauherrNachnamen); ohne sie wird nur der Projektname gesucht.
+ */
+export function matchesQuery(p: Project, q: string, companyName?: string | null, nachnamen?: readonly string[]): boolean {
   const words = q.trim().split(/\s+/).filter(Boolean);
   if (!words.length) return true;
-  const hay = compactText([p.bauherrLabel, p.abmNr, p.hausbauNr, p.location, companyName].filter(Boolean).join("|"));
+  const hay = compactText([...(nachnamen?.length ? nachnamen : [p.bauherrLabel]), p.abmNr, p.hausbauNr, p.location, companyName].filter(Boolean).join("|"));
   // Zusätzlich die ganze Eingabe kompakt prüfen: "8161 101" findet "8161-101"
   if (words.length > 1 && hay.includes(compactText(q))) return true;
   return words.every((w) => hay.includes(compactText(w)));
@@ -54,10 +58,12 @@ export function filterProjects(
   projects: Project[],
   tab: ProjectTab,
   f: ProjectFilters,
-  ctx: { steps: StepDefinition[]; companies: Company[]; today?: string },
+  ctx: { steps: StepDefinition[]; companies: Company[]; today?: string; bauherren?: readonly BauherrContact[] },
 ): Project[] {
   const today = ctx.today ?? todayIso();
   const companyName = new Map(ctx.companies.map((c) => [c.id, c.name]));
+  // Nachnamen weiterer Bauherren mitsuchen. Ohne Kontaktdaten (Freiberufler, RLS) bleibt es beim Projektnamen.
+  const bauherrOf = new Map((ctx.bauherren ?? []).map((b) => [b.projectId, b]));
   return projects.filter(
     (p) =>
       tabFilter(tab, f.storno)(p) &&
@@ -65,7 +71,7 @@ export function filterProjects(
       (!f.architect || p.architectId === f.architect) &&
       (!f.phase || phaseOf(p, ctx.steps).key === f.phase) &&
       matchesDateFilters(p, f.dates, today) &&
-      matchesQuery(p, f.q, p.companyId ? companyName.get(p.companyId) : null),
+      matchesQuery(p, f.q, p.companyId ? companyName.get(p.companyId) : null, bauherrNachnamen(p.bauherrLabel, bauherrOf.get(p.id))),
   );
 }
 

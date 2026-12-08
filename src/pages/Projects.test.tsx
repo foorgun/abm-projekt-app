@@ -193,6 +193,12 @@ describe("Projektliste: Spalte Bauherrschaft", () => {
     expect(zelle()).toBe(p.bauherrLabel);
   });
 
+  it("die Suche findet das Projekt auch über den Nachnamen von Bauherr 2", async () => {
+    const paar = db.bauherren.find((b) => b.nachname2 && b.nachname2 !== b.nachname)!;
+    await render(`/projekte?q=${encodeURIComponent(paar.nachname2!)}`);
+    expect(openLinks().map((a) => a.getAttribute("href"))).toContain(`/projekte/${paar.projectId}`);
+  });
+
   it("ohne zweiten Bauherrn bleibt es beim Projektnamen", async () => {
     const allein = db.bauherren.find((b) => !b.nachname2)!;
     const p = db.projects.find((x) => x.id === allein.projectId && x.abmNr)!;

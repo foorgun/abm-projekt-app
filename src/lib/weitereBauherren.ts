@@ -130,16 +130,22 @@ export function namensFormKey(k: string): string {
 }
 
 /**
- * Beschriftung der Bauherrschaft für Listen: der Projektname (Nachname von Bauherr 1) und dahinter die Nachnamen
- * der weiteren Bauherren, soweit sie abweichen – "Hoffmann & Sommer". Gleiche Nachnamen (Ehepaare) stehen nur einmal.
- * Sind keine Kontaktdaten da (Freiberufler sehen sie nicht, RLS), bleibt es beim Projektnamen.
+ * Die Nachnamen aller Bauherren eines Projekts: vorne der Projektname (Nachname von Bauherr 1), dahinter die der
+ * weiteren Bauherren. Jeder Nachname steht nur einmal da (Ehepaare), Groß- und Kleinschreibung spielt dabei keine Rolle.
+ * Ist der Nachname nicht getrennt gespeichert (Bestand), wird er aus dem Namen gelesen.
+ * Sind keine Kontaktdaten da (Freiberufler sehen sie nicht, RLS), bleibt nur der Projektname.
  */
-export function bauherrschaftLabel(projektName: string, b?: NamensWerte | null): string {
+export function bauherrNachnamen(projektName: string, b?: NamensWerte | null): string[] {
   const teile: string[] = [];
   const dazu = (n: string | null) => {
     if (n && !teile.some((t) => t.toLowerCase() === n.toLowerCase())) teile.push(n);
   };
   dazu(clean(projektName));
   for (const f of WEITERE_BAUHERREN) dazu(clean(b?.[f.nachname]) ?? teileName(b?.[f.name]).nachname);
-  return teile.join(" & ") || projektName;
+  return teile;
+}
+
+/** Beschriftung der Bauherrschaft für Listen: alle Nachnamen mit "&" verbunden – "Hoffmann & Sommer". */
+export function bauherrschaftLabel(projektName: string, b?: NamensWerte | null): string {
+  return bauherrNachnamen(projektName, b).join(" & ") || projektName;
 }

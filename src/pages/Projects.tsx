@@ -152,7 +152,7 @@ export function Projects({ tab }: { tab: ProjectTab }) {
   const companies = data?.companies ?? [];
   const team = data?.team ?? [];
   const companyName = new Map(companies.map((c) => [c.id, c.name]));
-  const list = data ? sortProjects(filterProjects(data.projects, tab, filters, { steps, companies, today }), filters.sort, steps) : [];
+  const list = data ? sortProjects(filterProjects(data.projects, tab, filters, { steps, companies, today, bauherren: data.bauherren }), filters.sort, steps) : [];
   // Bezugsgröße für "12 von 123 Projekten": alle Projekte dieses Reiters (Freiberufler: nur ihre)
   const total = data ? data.projects.filter(tabFilter(tab, filters.storno)).length : 0;
   // Gruppen aus der gefilterten, sortierten Liste: innerhalb der Gruppe bleibt die Sortierung (Freiberufler: nur ihre Projekte)
