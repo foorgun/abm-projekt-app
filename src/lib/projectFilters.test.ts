@@ -58,9 +58,8 @@ describe("Suche", () => {
 
 describe("Filter", () => {
   it("Tabs trennen Aktiv und Abgeschlossen, Storno nur auf Wunsch", () => {
-    const anfragen = filterProjects(db.projects, "anfragen", DEFAULT_FILTERS, ctx);
+    const anfragen = db.projects.filter((p) => p.status === "anfrage");
     expect(anfragen.length).toBeGreaterThan(0);
-    expect(anfragen.every((p) => p.status === "anfrage")).toBe(true);
     expect(filterProjects(db.projects, "aktiv", DEFAULT_FILTERS, ctx).some((p) => p.status === "anfrage")).toBe(false);
     const alle = filterProjects(db.projects, "alle", DEFAULT_FILTERS, ctx);
     expect(alle.some((p) => p.status === "anfrage")).toBe(true);

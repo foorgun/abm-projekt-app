@@ -56,7 +56,8 @@ export function App() {
                 <Route element={<PilotGate />}>
                   <Route index element={<Dashboard />} />
                   <Route path="projekte" element={<Projects tab="alle" />} />
-                  <Route path="projekte/anfragen" element={<Projects tab="anfragen" />} />
+                  {/* Reiter "Anfragen" entfernt (eigene Seite folgt); alte Lesezeichen landen in der Liste statt bei "Projekt nicht gefunden" */}
+                  <Route path="projekte/anfragen" element={<Navigate to="/projekte" replace />} />
                   <Route path="projekte/aktiv" element={<Projects tab="aktiv" />} />
                   <Route path="projekte/abgeschlossen" element={<Projects tab="abgeschlossen" />} />
                   <Route path="projekte/:id" element={<ProjectDetail />} />

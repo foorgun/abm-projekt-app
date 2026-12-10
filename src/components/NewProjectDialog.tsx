@@ -53,7 +53,7 @@ import { AiSpinner, Button, Checkbox, Dialog, Field, IconButton, Input, Pill, Se
 /** Öffnet den Dialog "Neues Projekt"; mit der ID eines Entwurfs wird dieser fortgesetzt. */
 // Als Klick-Handler bekommt die Funktion ein Ereignis statt einer ID, deshalb "unknown": nur Zeichenketten zählen
 const NewProjectContext = createContext<(draftId?: unknown) => void>(() => {});
-/** Öffnet denselben Dialog für eine Projektanfrage vom Verkäufer. */
+/** Öffnet denselben Dialog für eine Projektanfrage vom Verkäufer. Derzeit ohne Aufruf: für die geplante eigene Anfragen-Seite. */
 const NewRequestContext = createContext<() => void>(() => {});
 
 /** Stellt den Dialog "Neues Projekt" bereit (Kopfzeile, Projektliste, leere Zustände, Prüfliste). */
