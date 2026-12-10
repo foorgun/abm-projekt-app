@@ -46,3 +46,12 @@ Skripte gegen echte Projekte brauchen `-- --ziel development|production`, siehe 
 Arbeite in kleinen Schritten gemäß `BUILD.md`. Nach jedem Schritt: Typprüfung, Tests, Build, kurzer Commit
 (Conventional Commits, deutsch oder englisch einheitlich). Öffne die App im Browser und prüfe die Oberfläche
 tatsächlich, bevor du einen UI-Schritt als fertig meldest. Nenne am Ende jedes Schritts, was nicht getestet ist.
+
+## Gemeinsames Fachwissen (Obsidian-Vault)
+
+Fachwissen, das dieses Projekt mit dem Schwesterprojekt teilt (Geodaten, Baurecht, Lärm, Wasserschutz, Planungsprotokoll, Lizenzen),
+liegt im Vault `/Users/furkancetin/Bau-Wissen`. Übersicht: @/Users/furkancetin/Bau-Wissen/_Index.md
+
+- Bevor du an Standort-, Geodaten- oder Baurechtsthemen arbeitest, lies die passende Notiz unter `Themen/` und `Gemeinsamkeiten.md`.
+- Neue Erkenntnisse (Dienst-URL, Lizenz, Sperre, Genauigkeit, Testergebnis) trägst du mit Datum dort ein, nicht nur hier im Repo.
+- Keine echten Kundendaten und keine Secrets in den Vault.
