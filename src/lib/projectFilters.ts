@@ -9,7 +9,7 @@ import type { StepDefinition } from "./steps";
 import type { BauherrContact, Company, Project, Task, TeamMember } from "./types";
 import { bauherrNachnamen } from "./weitereBauherren";
 
-/** Reiter der Projektliste. Anfragen (Status "anfrage") stehen nur unter "Alle", mit Kennzeichen; eine eigene Seite folgt. */
+/** Reiter der Projektliste. Anfragen (Status "anfrage") stehen in keinem Reiter; sie bekommen eine eigene Seite. */
 export type ProjectTab = "alle" | "aktiv" | "abgeschlossen";
 export type ProjectSort = "eingang" | "abm" | "bauherr" | "fortschritt";
 
@@ -52,7 +52,8 @@ export function matchesQuery(p: Project, q: string, companyName?: string | null,
 
 export function tabFilter(tab: ProjectTab, showStorno: boolean) {
   return (p: Project) =>
-    tab === "aktiv" ? p.status === "aktiv" : tab === "abgeschlossen" ? p.status === "abgeschlossen" : p.status !== "storno" || showStorno;
+    p.status !== "anfrage" &&
+    (tab === "aktiv" ? p.status === "aktiv" : tab === "abgeschlossen" ? p.status === "abgeschlossen" : p.status !== "storno" || showStorno);
 }
 
 export function filterProjects(

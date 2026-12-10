@@ -8,7 +8,6 @@ import { DraftsCard } from "../components/DraftsCard";
 import { ProjectHistory } from "../components/ProjectHistory";
 import { PageHead } from "../components/layout/PageHead";
 import { useNewProject } from "../components/NewProjectDialog";
-import { StatusPill } from "../components/ProjectBits";
 import { Button, buttonClass, Card, Checkbox, DataTable, EmptyState, ErrorState, Input, Select, TableSkeleton, Tabs, type Column } from "../components/ui";
 import { abmSortKey } from "../lib/abmNr";
 import { isPilot } from "../lib/appMode";
@@ -249,7 +248,7 @@ export function Projects({ tab }: { tab: ProjectTab }) {
     bauherr: {
       key: "bauherr",
       header: COLUMN_LABEL.bauherr,
-      render: (p) => (p.status === "anfrage" ? <>{bauherrschaft(p)} <StatusPill status={p.status} /></> : bauherrschaft(p)),
+      render: bauherrschaft,
       sortValue: bauherrschaft,
     },
     bl_ort: {
