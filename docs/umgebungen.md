@@ -38,6 +38,7 @@ Alle diese Dateien stehen in `.gitignore`. `npm run check:secrets` sperrt sie zu
 | `check:setup` | von außen, ohne Anmeldung | Publishable key |
 | `check:roles` | meldet sich je Konto an, legt Testanträge (Urlaub 2099) an | Publishable key, Kontenliste |
 | `aufraeumen:pruefdaten` | löscht genau diese Testanträge wieder | Secret key |
+| `duplikate:zusammenfuehren [--ausfuehren]` | führt doppelt angelegte Projekte zusammen (Liste in `duplikate.<ziel>.local.json`), ohne `--ausfuehren` nur Probelauf | Secret key, vorher `export:backup` |
 | `check:ki` | Auslesung mit dem erfundenen Dokument `scripts/fixtures/demo-vertrag.png` | Publishable key, Admin-Konto |
 | `check:build` | baut mit den öffentlichen Werten und prüft `dist/` | Publishable key |
 | `export:backup` | Tabellen als JSON, ohne Dateien | Secret key |
