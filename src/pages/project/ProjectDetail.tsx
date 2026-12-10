@@ -85,7 +85,7 @@ export function ProjectDetail() {
   const activities = data.activities.filter((a) => a.projectId === p.id);
   const contact = data.bauherren.find((b) => b.projectId === p.id) ?? null;
 
-  const listPath = p.status === "anfrage" ? "/projekte/anfragen" : p.status === "aktiv" ? "/projekte/aktiv" : "/projekte";
+  const listPath = p.status === "aktiv" ? "/projekte/aktiv" : "/projekte";
   const setStatus = async (st: Project["status"], message: string) => {
     const res = await mutate((r) => r.setProjectStatus(p.id, st));
     toast(res.ok ? message : res.error, res.ok ? "ok" : "danger");
@@ -124,7 +124,7 @@ export function ProjectDetail() {
   return (
     <>
       <nav className="breadcrumb" aria-label="Brotkrumen">
-        <Link to={listPath}>{p.status === "anfrage" ? "Anfragen" : "Projekte"}</Link>
+        <Link to={listPath}>Projekte</Link>
         <ChevronRight size={14} aria-hidden />
         <span aria-current="page">{projectTitle(p)}</span>
       </nav>
@@ -177,7 +177,7 @@ export function ProjectDetail() {
                   ? (["storno"] as Project["status"][])
                   : ([...(p.status === "aktiv" && progress.done === 0 ? ["anfrage"] : []), "aktiv", "abgeschlossen", "storno"] as Project["status"][]).filter((st) => st !== p.status)
                 ).map((st) => ({
-                  label: st === "anfrage" ? "Zurück zu den Anfragen" : st === "aktiv" ? "Wieder aktiv setzen" : st === "abgeschlossen" ? "Als abgeschlossen markieren" : p.status === "anfrage" ? "Anfrage absagen (stornieren)" : "Stornieren",
+                  label: st === "anfrage" ? "Zurück zur Anfrage" : st === "aktiv" ? "Wieder aktiv setzen" : st === "abgeschlossen" ? "Als abgeschlossen markieren" : p.status === "anfrage" ? "Anfrage absagen (stornieren)" : "Stornieren",
                   onSelect: () => setStatus(st, "Status geändert"),
                 })),
                 // Endgültig löschen: nur Admin (die Datenbank prüft das ebenfalls)

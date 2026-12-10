@@ -24,6 +24,7 @@ supabase/.out/
 supabase/.temp/
 konten.local.json
 konten.*.local.json
+duplikate.*.local.json
 .dev.vars*
 backups/
 

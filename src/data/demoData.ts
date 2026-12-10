@@ -362,6 +362,10 @@ export function buildDemoDataset(today: string, seed = DEMO_SEED): Dataset {
 
     const street = `${r.pick(STREETS)} ${r.int(1, 48)}`;
     const home = `${r.pick(STREETS)} ${r.int(1, 60)}`;
+    // Zweiter Bauherr fest nach Projektnummer (kein Zufall: der übrige Demo-Bestand bleibt gleich):
+    // jedes dritte Projekt ein Paar mit gleichem Nachnamen, jedes dritte eines mit verschiedenen Nachnamen.
+    const partnerVorname = DEMO_VORNAMEN[(name!.charCodeAt(0) + idx) % DEMO_VORNAMEN.length];
+    const partnerNachname = idx % 3 === 0 ? name! : idx % 3 === 1 ? SURNAMES.filter((n) => n !== name)[(name!.length + idx) % (SURNAMES.length - 1)] : null;
     bauherren.push({
       projectId: id,
       // Vorname fest aus dem Nachnamen gewählt: keine weitere Zufallszahl, der übrige Demo-Bestand bleibt gleich
@@ -382,6 +386,9 @@ export function buildDemoDataset(today: string, seed = DEMO_SEED): Dataset {
       siteCity: town,
       siteDistrict: idx % 3 === 0 ? `${town}-Süd` : null,
       siteState: town === "Neu-Ulm" || town === "Senden" || town === "Illertissen" || town === "Weißenhorn" ? "Bayern" : "Baden-Württemberg",
+      ...(partnerNachname
+        ? { name2: `${partnerVorname} ${partnerNachname}`, vorname2: partnerVorname, nachname2: partnerNachname, phone2: `0170 0001${pad(idx + 1)}`, email2: `${partnerVorname.toLowerCase()}.${partnerNachname.toLowerCase().replace(/[^a-z]/g, "")}@example.com` }
+        : {}),
     });
 
     parties.push(

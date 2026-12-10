@@ -123,7 +123,8 @@ describe("Bestätigen: Projekt anlegen und Vertrag ablegen", () => {
     await r.updateProject(p.id, { project: { flurstueck: " 88/1 ", gemarkung: "Söflingen" }, bauherr: { phone: c.phone, email: c.email, address: c.address, buildingAddress: c.buildingAddress, name2: "Erika Beispiel", email2: "erika@example.com" } });
     const after = await r.load(admin);
     expect(after.projects.find((x) => x.id === p.id)).toMatchObject({ flurstueck: "88/1", gemarkung: "Söflingen" });
-    expect(after.bauherren.find((b) => b.projectId === p.id)).toMatchObject({ name: c.name, name2: "Erika Beispiel", email2: "erika@example.com", phone2: null });
+    // nicht genannte Felder von Bauherr 2 (hier die Telefonnummer) bleiben, wie sie waren
+    expect(after.bauherren.find((b) => b.projectId === p.id)).toMatchObject({ name: c.name, name2: "Erika Beispiel", email2: "erika@example.com", phone2: c.phone2 ?? null });
     const log = after.activities.find((a) => a.projectId === p.id && a.text.startsWith("Projektdaten geändert"))!;
     expect(log.text).toContain("Flurstück");
     expect(log.text).toContain("Bauherr 2");

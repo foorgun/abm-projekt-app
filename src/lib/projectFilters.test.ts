@@ -36,23 +36,41 @@ describe("Suche", () => {
     expect(matchesQuery(p, "mueller")).toBe(true);
     expect(matchesQuery(p, "Müll")).toBe(true);
   });
+
+  it("findet auch den Nachnamen weiterer Bauherren", () => {
+    expect(matchesQuery(reinhardt, "Sommer")).toBe(false);
+    expect(matchesQuery(reinhardt, "Sommer", null, ["Reinhardt", "Sommer"])).toBe(true);
+    expect(matchesQuery(reinhardt, "somm", null, ["Reinhardt", "Sommer"])).toBe(true);
+    // beide Namen zusammen bleiben ein Treffer, zwei verschiedene Bauherren nicht
+    expect(matchesQuery(reinhardt, "Reinhardt Sommer", null, ["Reinhardt", "Sommer"])).toBe(true);
+    expect(matchesQuery(reinhardt, "Sommer Ulm", null, ["Reinhardt", "Sommer"])).toBe(true);
+    expect(matchesQuery(reinhardt, "Sommer Senden", null, ["Reinhardt", "Sommer"])).toBe(false);
+  });
+
+  it("findet den zweiten Bauherrn über die Projektliste; ohne Kontaktdaten (Freiberufler) nicht", () => {
+    const paar = db.bauherren.find((b) => b.nachname2 && b.nachname2 !== b.nachname)!;
+    const f = { ...DEFAULT_FILTERS, q: paar.nachname2! };
+    const mit = filterProjects(db.projects, "alle", f, { ...ctx, bauherren: db.bauherren });
+    expect(mit.map((p) => p.id)).toContain(paar.projectId);
+    expect(filterProjects(db.projects, "alle", f, ctx).map((p) => p.id)).not.toContain(paar.projectId);
+  });
 });
 
 describe("Filter", () => {
   it("Tabs trennen Aktiv und Abgeschlossen, Storno nur auf Wunsch", () => {
-    const anfragen = filterProjects(db.projects, "anfragen", DEFAULT_FILTERS, ctx);
+    const anfragen = db.projects.filter((p) => p.status === "anfrage");
     expect(anfragen.length).toBeGreaterThan(0);
-    expect(anfragen.every((p) => p.status === "anfrage")).toBe(true);
     expect(filterProjects(db.projects, "aktiv", DEFAULT_FILTERS, ctx).some((p) => p.status === "anfrage")).toBe(false);
     const alle = filterProjects(db.projects, "alle", DEFAULT_FILTERS, ctx);
-    expect(alle.some((p) => p.status === "anfrage")).toBe(true);
+    // Anfragen stehen in keinem Reiter (eigene Seite folgt), auch nicht mit "Stornierte zeigen"
+    expect(alle.some((p) => p.status === "anfrage")).toBe(false);
     const aktiv = filterProjects(db.projects, "aktiv", DEFAULT_FILTERS, ctx);
     const fertig = filterProjects(db.projects, "abgeschlossen", DEFAULT_FILTERS, ctx);
     expect(alle.some((p) => p.status === "storno")).toBe(false);
     expect(aktiv.every((p) => p.status === "aktiv")).toBe(true);
     expect(fertig.every((p) => p.status === "abgeschlossen")).toBe(true);
-    expect(alle.length).toBe(anfragen.length + aktiv.length + fertig.length);
-    expect(filterProjects(db.projects, "alle", { ...DEFAULT_FILTERS, storno: true }, ctx).length).toBe(db.projects.length);
+    expect(alle.length).toBe(aktiv.length + fertig.length);
+    expect(filterProjects(db.projects, "alle", { ...DEFAULT_FILTERS, storno: true }, ctx).length).toBe(db.projects.length - anfragen.length);
   });
 
   it("Filter sind kombinierbar", () => {

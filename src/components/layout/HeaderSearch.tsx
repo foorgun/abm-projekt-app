@@ -3,10 +3,12 @@ import { useNavigate } from "react-router-dom";
 import { FilePlus2, ListTodo, Search } from "lucide-react";
 import { isPilot } from "../../lib/appMode";
 import { matchesQuery } from "../../lib/projectFilters";
+import { bauherrNachnamen, bauherrschaftLabel } from "../../lib/weitereBauherren";
 import { STATUS_LABEL } from "../ProjectBits";
 import { phaseOf, projectTitle } from "../../lib/projects";
 import { useSession } from "../../lib/session";
 import { useData } from "../../lib/store";
+import type { Project } from "../../lib/types";
 
 const MAX = 6;
 
@@ -51,8 +53,11 @@ export function HeaderSearch({ placeholder, onNewProject }: { placeholder: strin
   }, []);
 
   const companyName = new Map((data?.companies ?? []).map((c) => [c.id, c.name]));
+  // Nachnamen weiterer Bauherren mitsuchen. Ohne Kontaktdaten (Freiberufler, RLS) bleibt es beim Projektnamen.
+  const bauherrOf = new Map((data?.bauherren ?? []).map((b) => [b.projectId, b]));
+  const namen = (p: Project) => bauherrNachnamen(p.bauherrLabel, bauherrOf.get(p.id));
   const hits = q.trim()
-    ? (data?.projects ?? []).filter((p) => matchesQuery(p, q, p.companyId ? companyName.get(p.companyId) : null)).slice(0, MAX)
+    ? (data?.projects ?? []).filter((p) => matchesQuery(p, q, p.companyId ? companyName.get(p.companyId) : null, namen(p))).slice(0, MAX)
     : [];
   const term = q.trim().toLowerCase();
   // Im Pilot gibt es keine Aufgaben: nur "Neues Projekt"
@@ -89,7 +94,7 @@ export function HeaderSearch({ placeholder, onNewProject }: { placeholder: strin
       const opt = active >= 0 ? options[active] : null;
       if (opt?.kind === "cmd") runCommand(opt.c);
       else if (opt?.kind === "project") go(`/projekte/${opt.p.id}`);
-      else if (q.trim()) go(`/projekte?q=${encodeURIComponent(q.trim())}${data?.projects.some((p) => p.status === "storno" && matchesQuery(p, q)) ? "&storno=1" : ""}`);
+      else if (q.trim()) go(`/projekte?q=${encodeURIComponent(q.trim())}${data?.projects.some((p) => p.status === "storno" && matchesQuery(p, q, null, namen(p))) ? "&storno=1" : ""}`);
     } else if (e.key === "Escape") {
       setOpen(false);
       inputRef.current?.blur();
@@ -173,7 +178,7 @@ export function HeaderSearch({ placeholder, onNewProject }: { placeholder: strin
                       onMouseEnter={() => setActive(i)}
                     >
                       <span className="list-item-main">
-                        <span className="list-item-title">{projectTitle(p)}</span>
+                        <span className="list-item-title">{projectTitle({ abmNr: p.abmNr, bauherrLabel: bauherrschaftLabel(p.bauherrLabel, bauherrOf.get(p.id)) })}</span>
                         <span className="list-item-sub">
                           {[p.location, p.companyId ? companyName.get(p.companyId) : null, data ? phaseOf(p, p.status === "anfrage" ? data.anfrageSteps : data.stepDefinitions).label : null].filter(Boolean).join(" · ")}
                         </span>

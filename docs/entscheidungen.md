@@ -1091,3 +1091,15 @@ Bisher galt für alle Bauherren eine Anschrift, die von Bauherr 1 (0013, 0024).
 - **Nach einem Update einmal neu laden.** Ein Browser mit der alten Seite bekam nach dem Deploy „Failed to fetch
   dynamically imported module“ (die Dateinamen tragen Prüfsummen). `main.tsx` lädt die Seite bei diesem Fehler einmal
   neu (Merker im sessionStorage gegen Schleifen).
+
+## Reiter „Anfragen“ aus der Projektliste genommen (10.12.2026)
+
+- **Wunsch von ABM:** Anfragen bekommen später eine eigene Seite. Bis dahin gibt es in der Projektliste nur noch „Alle“,
+  „Aktiv“ und „Abgeschlossen“, im Menü keinen Punkt „Projektanfragen“ und keinen Knopf „Neue Anfrage“.
+- **Anfragen stehen in keinem Reiter**, auch nicht unter „Alle“ (auch nicht mit „Stornierte zeigen“); die Zähler der Reiter
+  zählen sie nicht mit. Wunsch von ABM, nachgeschoben am selben Tag.
+- **Daten bleiben unverändert.** Der Status `anfrage` und vorhandene Anfragen bleiben. Erreichbar sind sie bis zur eigenen
+  Seite nur über die Suche in der Kopfzeile; im Projekt gehen „Annehmen“ und „Zurück zur Anfrage“ weiter. Ein
+  angenommenes Projekt erscheint sofort in „Alle“ und „Aktiv“.
+- **Alte Links:** `#/projekte/anfragen` leitet auf `#/projekte` um (sonst hielte die Route `projekte/:id` „anfragen“ für eine
+  Projekt-ID). Der Dialog für neue Anfragen (`useNewRequest`) bleibt im Code für die neue Seite.
