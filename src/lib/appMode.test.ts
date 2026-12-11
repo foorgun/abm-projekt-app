@@ -36,15 +36,22 @@ describe("Menü", () => {
     const all = NAV.flatMap((g) => g.items.map((i) => i.label));
     expect(labels("admin", false).groups).toEqual(all);
     expect(labels("admin", false).meta).toEqual(["Einstellungen", "Hilfe"]);
-    expect(labels("mitarbeiter", false).groups).toEqual(all);
+    expect(labels("mitarbeiter", false).groups).toEqual(all.filter((l) => l !== "Aktivitätsprotokoll"));
     expect(labels("freiberufler", false).groups).toEqual(["Dashboard", "Alle Projekte", "Aktive Projekte", "Abgeschlossene Projekte", "Pipeline", "Dokumente", "Kontakte"]);
     expect(labels("freiberufler", false).meta).toEqual(["Einstellungen", "Hilfe"]);
   });
 
-  it("Pilot, jede Rolle: Projekte, Einstellungen (Darstellung), Hilfe", () => {
-    for (const role of ["admin", "mitarbeiter", "freiberufler"] as const) {
+  it("Pilot, jede Rolle: Projekte, Einstellungen (Darstellung), Hilfe; Admins zusätzlich das Aktivitätsprotokoll", () => {
+    for (const role of ["mitarbeiter", "freiberufler"] as const) {
       expect(labels(role, true), role).toEqual({ groups: ["Projekte"], meta: ["Einstellungen", "Hilfe"] });
     }
+    expect(labels("admin", true)).toEqual({ groups: ["Projekte", "Aktivitätsprotokoll"], meta: ["Einstellungen", "Hilfe"] });
+  });
+
+  it("Aktivitätsprotokoll: nur Admins sehen den Menüpunkt, auch außerhalb des Pilots", () => {
+    expect(labels("admin", false).groups).toContain("Aktivitätsprotokoll");
+    expect(labels("mitarbeiter", false).groups).not.toContain("Aktivitätsprotokoll");
+    expect(labels("freiberufler", false).groups).not.toContain("Aktivitätsprotokoll");
   });
 
   it("Pilot: der Eintrag Projekte zeigt auf die Projektliste", () => {
@@ -96,6 +103,12 @@ describe("Umleitungen im Pilot", () => {
       for (const path of [...hidden, "/projekte", "/einstellungen"]) expect(pilotRedirect(path, role, false), path).toBeNull();
     });
   }
+
+  it("Aktivitätsprotokoll im Pilot nur für Admins", () => {
+    expect(pilotRedirect("/protokoll", "admin", true)).toBeNull();
+    expect(pilotRedirect("/protokoll", "mitarbeiter", true)).toBe(PILOT_HOME);
+    expect(pilotRedirect("/protokoll", "freiberufler", true)).toBe(PILOT_HOME);
+  });
 
   it("Einstellungen für jede Rolle erreichbar (Darstellung)", () => {
     expect(pilotRedirect("/einstellungen", "admin", true)).toBeNull();

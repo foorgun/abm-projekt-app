@@ -6,6 +6,7 @@ import { createBackend, type Backend } from "./lib/createRepo";
 import { SessionProvider, useSession } from "./lib/session";
 import { DataProvider } from "./lib/store";
 import { Abwesenheit } from "./pages/Abwesenheit";
+import { Aktivitaetsprotokoll } from "./pages/Aktivitaetsprotokoll";
 import { Dashboard } from "./pages/Dashboard";
 import { Documents } from "./pages/Documents";
 import { Einstellungen } from "./pages/Einstellungen";
@@ -70,6 +71,7 @@ export function App() {
                   <Route path="agent" element={<AgentDashboard />} />
                   <Route path="agent/pruefung" element={<ReviewList />} />
                   <Route path="agent/postfaecher" element={<Mailboxes />} />
+                  <Route path="protokoll" element={<Aktivitaetsprotokoll />} />
                   <Route path="einstellungen" element={<Einstellungen />} />
                   <Route path="hilfe" element={<Help />} />
                   {Styleguide && (

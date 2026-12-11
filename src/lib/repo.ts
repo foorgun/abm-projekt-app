@@ -2,6 +2,7 @@
 // demoRepo (erfundene Daten im Speicher) und supabaseRepo (echte Datenbank) implementieren es gleich.
 // Die UI spricht nie direkt mit Supabase.
 
+import type { ActivityLogFilter, ActivityLogResult } from "./activityLog";
 import type { DocumentFilter, DocumentListResult } from "./documentFilters";
 import type { SessionUser } from "./session";
 import type { DraftFormState, ExtractRequest, ExtractResponse, ProjectDraft } from "./extract/types";
@@ -311,6 +312,13 @@ export interface Repo {
    * Sichtbarkeit wie in der Datenbank: Freiberufler nur zugewiesene Projekte, ohne Einträge zu Rechnungen und Aufgaben.
    */
   projectHistory(projectId: string, limit: number): Promise<Activity[]>;
+  /**
+   * Aktivitätsprotokoll über alle Projekte (Seite nur für Admins), neueste zuerst, gefiltert, mit Gesamtzahl.
+   * Sichtbarkeit wie projectHistory: das regelt die Datenbank, nicht die Seite.
+   */
+  activityLog(filter: ActivityLogFilter): Promise<ActivityLogResult>;
+  /** Namen für den Personenfilter des Aktivitätsprotokolls (Benutzer plus "Agent" und "System"). */
+  activityActors(): Promise<string[]>;
 
   createTask(input: NewTask): Promise<Task>;
   updateTask(id: string, patch: TaskPatch): Promise<Task>;

@@ -3,7 +3,8 @@ import { Card, EmptyState } from "../../components/ui";
 import { formatRelative } from "../../lib/format";
 import type { Activity, ActivityKind } from "../../lib/types";
 
-const ICON: Record<ActivityKind, typeof FileText> = {
+/** Symbol je Art des Eintrags (Projekt-Verlauf und Aktivitätsprotokoll). */
+export const ACTIVITY_ICON: Record<ActivityKind, typeof FileText> = {
   schritt: CheckCircle2,
   datei: FileText,
   agent: Bot,
@@ -25,7 +26,7 @@ export function ActivityTab({ activities }: { activities: Activity[] }) {
     <Card>
       <ol className="timeline">
         {activities.map((a) => {
-          const Icon = ICON[a.kind];
+          const Icon = ACTIVITY_ICON[a.kind];
           return (
             <li key={a.id} className="timeline-item" data-kind={a.kind}>
               <span className="timeline-icon" aria-hidden>
