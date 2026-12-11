@@ -3,6 +3,7 @@
 // Die Prüfungen hier dienen nur verständlichen Fehlermeldungen, sie sind kein Schutz.
 
 import type { PostgrestError, SupabaseClient } from "@supabase/supabase-js";
+import { actorOptions, ilikePattern, periodStart, type ActivityLogFilter } from "./activityLog";
 import { filterDocuments, type DocumentFilter, type DocumentRow } from "./documentFilters";
 import { cleanMeta } from "./extract/applyDraft";
 import { checkContractFile } from "./extract/contractFile";
@@ -744,6 +745,28 @@ export function createSupabaseRepo(): Repo {
       const { data, error } = await sb.from("activities").select(COLS.activities).eq("project_id", projectId).order("at", { ascending: false }).limit(limit);
       if (error) fail(error, "Verlauf konnte nicht geladen werden");
       return ((data ?? []) as unknown as Row[]).map(toActivity);
+    },
+
+    async activityLog(filter: ActivityLogFilter) {
+      // Filter in der Abfrage (die Tabelle wächst stetig); Sichtbarkeit regelt RLS wie beim Projektverlauf (0016)
+      let query = sb.from("activities").select(COLS.activities, { count: "exact" });
+      if (filter.actor) query = query.eq("actor", filter.actor);
+      if (filter.projectId) query = query.eq("project_id", filter.projectId);
+      if (filter.kind) query = query.eq("kind", filter.kind);
+      const from = periodStart(filter.period, todayIso());
+      // Tagesbeginn in Ortszeit, wie im Demo-Modus
+      if (from) query = query.gte("at", new Date(`${from}T00:00:00`).toISOString());
+      if (filter.q?.trim()) query = query.ilike("text", ilikePattern(filter.q));
+      query = query.order("at", { ascending: false }).order("id", { ascending: false });
+      if (filter.limit) query = query.range(0, filter.limit - 1);
+      const { data, error, count } = await query;
+      if (error) fail(error, "Aktivitätsprotokoll konnte nicht geladen werden");
+      const rows = ((data ?? []) as unknown as Row[]).map(toActivity);
+      return { rows, total: count ?? rows.length };
+    },
+
+    async activityActors() {
+      return actorOptions((await userNames()).values());
     },
 
     async listDocuments(filter: DocumentFilter) {

@@ -80,6 +80,43 @@ describe("demoRepo: Projektverlauf (wie RLS, Migration 0016)", () => {
   });
 });
 
+describe("demoRepo: Aktivitätsprotokoll", () => {
+  it("über alle Projekte, gefiltert, mit Gesamtzahl; neue Einträge erscheinen oben", async () => {
+    const r = repo();
+    const d = await r.load(admin);
+    const all = await r.activityLog({});
+    expect(all.total).toBe(d.activities.length);
+    expect(new Set(all.rows.map((a) => a.projectId)).size).toBeGreaterThan(1);
+
+    const page = await r.activityLog({ kind: "datei", limit: 3 });
+    expect(page.rows).toHaveLength(3);
+    expect(page.rows.every((a) => a.kind === "datei")).toBe(true);
+    expect(page.total).toBe(d.activities.filter((a) => a.kind === "datei").length);
+
+    const p = d.projects.find((x) => x.status === "aktiv")!;
+    await r.setProjectStatus(p.id, "abgeschlossen");
+    const mine = await r.activityLog({ actor: admin.name, projectId: p.id, limit: 1 });
+    expect(mine.rows[0]).toMatchObject({ projectId: p.id, actor: admin.name, kind: "projekt" });
+  });
+
+  it("Personenliste enthält die Handelnden und Agent/System", async () => {
+    const r = repo();
+    await r.load(admin);
+    const names = await r.activityActors();
+    expect(names).toContain("Agent");
+    expect(names).toContain("System");
+    expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b, "de")));
+  });
+
+  it("Freiberufler: dieselbe Sichtbarkeit wie im Projektverlauf", async () => {
+    const r = repo();
+    await r.load(freelancer);
+    const res = await r.activityLog({});
+    expect(res.rows.length).toBeGreaterThan(0);
+    expect(res.rows.some((a) => a.kind === "rechnung" || a.kind === "aufgabe" || a.projectId === null)).toBe(false);
+  });
+});
+
 describe("demoRepo: Sichtbarkeit wie RLS", () => {
   it("Admin sieht alles", async () => {
     const d = await repo().load(admin);

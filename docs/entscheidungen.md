@@ -1103,3 +1103,20 @@ Bisher galt für alle Bauherren eine Anschrift, die von Bauherr 1 (0013, 0024).
   angenommenes Projekt erscheint sofort in „Alle“ und „Aktiv“.
 - **Alte Links:** `#/projekte/anfragen` leitet auf `#/projekte` um (sonst hielte die Route `projekte/:id` „anfragen“ für eine
   Projekt-ID). Der Dialog für neue Anfragen (`useNewRequest`) bleibt im Code für die neue Seite.
+
+## Aktivitätsprotokoll für Admins (11.12.2026)
+
+- **Wunsch von ABM:** Admins sehen unter „Verwaltung › Aktivitätsprotokoll“ (`#/protokoll`), wer wann was gemacht hat,
+  über alle Projekte. Filter: Person, Projekt, Art, Zeitraum, Freitext im Eintrag; 50 Einträge je Seite, „Weitere anzeigen“.
+  Auch im Pilot erreichbar, dort nur für Admins.
+- **Keine neue Datenquelle.** Grundlage ist `public.activities` (seit 0002/0016, nicht änderbar, nicht löschbar). Keine
+  Migration, keine neue Tabelle.
+- **Bewusst nicht erfasst: Zeit in der App.** Keine Sitzungs- oder Verweildauer, kein Seitentracking. Das wäre eine
+  Leistungs- und Verhaltenskontrolle (DSGVO, § 26 BDSG) mit wenig Aussagekraft (CAD-Arbeit findet außerhalb der App statt).
+- **Admin-only ist eine Frage der Oberfläche, nicht der Datenbank.** Die RLS-Regel von 0016 bleibt: Admin und Mitarbeiter
+  dürfen alle Einträge lesen (das brauchen Projektverlauf und Dashboard), Freiberufler nur zugewiesene Projekte ohne
+  Rechnungen und Aufgaben. Die Seite zeigt Nicht-Admins nur einen Hinweis und lädt nichts. Soll die büroweite Sicht auch
+  technisch nur Admins offenstehen, braucht es eine eigene Funktion und eine engere Regel (eigene Migration).
+- **Personenfilter über den gespeicherten Anzeigenamen** (`actor`), nicht über `actor_id`: So passen auch „Agent“ und
+  „System“ hinein, und der Demo-Modus kennt keine Benutzer-IDs. Folge: Wird ein Name später geändert, findet der Filter
+  ältere Einträge unter dem alten Namen nicht.

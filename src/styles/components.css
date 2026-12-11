@@ -5087,6 +5087,31 @@ a.list-item:hover {
   white-space: nowrap;
 }
 
+/* Aktivitätsprotokoll (Verwaltung) */
+.log-kind {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.log-kind svg {
+  flex-shrink: 0;
+  color: var(--muted);
+}
+
+.log-text {
+  display: inline-block;
+  max-width: 420px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+}
+
+.log-timeline {
+  padding: var(--sp-2) var(--sp-3);
+}
+
 .doc-folder {
   display: inline-block;
   max-width: 210px;

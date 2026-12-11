@@ -27,6 +27,7 @@ import { cleanKuerzel, cleanPrefix } from "./abmNr";
 import { ANFRAGE_BEAUFTRAGT, ANFRAGE_EINGEGANGEN } from "./steps";
 import { planProjectUpdate } from "./projectEdit";
 import { cleanMasterName, followupForMissingInfo, followupKey, infoStateOfNew, validateNewProject } from "./projectForm";
+import { actorOptions, filterActivities } from "./activityLog";
 import { todayIso } from "./format";
 import {
   PermissionError,
@@ -746,6 +747,15 @@ export function createDemoRepo(today: string = todayIso(), opts: { delayMs?: num
     async projectHistory(projectId, limit) {
       const rows = visibleFor(db, user).activities.filter((a) => a.projectId === projectId);
       return done(structuredClone([...rows].sort((a, b) => b.at.localeCompare(a.at)).slice(0, limit)));
+    },
+
+    async activityLog(filter) {
+      // Sichtbarkeit wie projectHistory (RLS 0016); die Seite selbst zeigt das Protokoll nur Admins
+      return done(structuredClone(filterActivities(visibleFor(db, user).activities, filter, today)));
+    },
+
+    async activityActors() {
+      return done(actorOptions(visibleFor(db, user).activities.map((a) => a.actor)));
     },
 
     async createTask(input: NewTask) {

@@ -14,6 +14,7 @@ import {
   ListTodo,
   Mail,
   Receipt,
+  ScrollText,
   Settings,
 } from "lucide-react";
 import { isPilot, pilotNavAllows } from "../../lib/appMode";
@@ -74,6 +75,11 @@ export const NAV: NavGroup[] = [
     ],
   },
   { label: "Adressbuch", items: [{ to: "/kontakte", label: "Kontakte", icon: BookUser, soon: true }] },
+  {
+    label: "Verwaltung",
+    // Nur Admins: wer hat wann was gemacht, über alle Projekte (die Seite prüft die Rolle zusätzlich)
+    items: [{ to: "/protokoll", label: "Aktivitätsprotokoll", icon: ScrollText, hiddenFor: ["mitarbeiter", "freiberufler"] }],
+  },
 ];
 
 /** Untere Leiste der Navigation (Einstellungen, Hilfe). */

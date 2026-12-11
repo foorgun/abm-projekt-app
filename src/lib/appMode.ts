@@ -1,5 +1,6 @@
 // Pilot-Modus für die Testphase: Build-Variable VITE_APP_MODE. "pilot" zeigt nur Projektliste, Projekt anlegen
-// (mit Dokument lesen), Projekt-Detail (Prozess, Übersicht, Dokumente, Planungsprotokoll, Verlauf), Einstellungen und Hilfe.
+// (mit Dokument lesen), Projekt-Detail (Prozess, Übersicht, Dokumente, Planungsprotokoll, Verlauf), Einstellungen, Hilfe
+// und für Admins das Aktivitätsprotokoll.
 // Nicht gesetzt oder "voll": alles wie bisher. Ausgeblendete Bereiche bleiben im Code und in der Datenbank, sie sind
 // nur nicht erreichbar. Zugriffsschutz bleibt Sache der Datenbank (RLS); das hier ist reine Oberfläche.
 
@@ -38,10 +39,12 @@ export const PILOT_ROUTES: { path: string; roles?: AppRole[] }[] = [
   // für alle: die Darstellung (hell/dunkel) ist persönlich; Bürodaten pflegt trotzdem nur ein Admin (Seite und Datenbank)
   { path: "einstellungen" },
   { path: "hilfe" },
+  // Aktivitätsprotokoll: nur Admins
+  { path: "protokoll", roles: ["admin"] },
 ];
 
 /** Menüpunkte der Seitenleiste im Pilot (Ziele aus nav.ts bzw. der unteren Leiste). */
-export const PILOT_NAV: { to: string; roles?: AppRole[] }[] = [{ to: "/projekte" }, { to: "/einstellungen" }, { to: "/hilfe" }];
+export const PILOT_NAV: { to: string; roles?: AppRole[] }[] = [{ to: "/projekte" }, { to: "/protokoll", roles: ["admin"] }, { to: "/einstellungen" }, { to: "/hilfe" }];
 
 /** Reiter im Projekt-Detail, die im Pilot sichtbar bleiben (zusätzlich gelten die Rollenregeln der Seite). */
 export const PILOT_PROJECT_TABS = ["uebersicht", "dokumente", "planungsprotokoll", "einverstaendnis", "aktivitaet"] as const;
