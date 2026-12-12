@@ -837,8 +837,9 @@ select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-0000000000a1
 select test.expect('Anspruch: Standard 30 Tage, kein Übertrag', (select count(*) from public.urlaubs_anspruch where tage = 30 and uebertrag = 0), 3);
 select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-0000000000a2', true);
 insert into public.abwesenheiten (user_id, art, von, bis, notiz) values ('00000000-0000-4000-8000-0000000000a2', 'urlaub', '2026-12-28', '2027-01-08', ' Skiurlaub ');
-select test.expect('Antrag angelegt: Status offen, 8 Werktage von der Datenbank, Notiz bereinigt',
-  (select count(*) from public.abwesenheiten where user_id = auth.uid() and status = 'offen' and werktage = 8 and notiz = 'Skiurlaub' and entscheidung_von is null), 1);
+-- 8 Werktage, davon Silvester halb (Halbtagsregel aus 0034): 7,5 Urlaubstage
+select test.expect('Antrag angelegt: Status offen, 7,5 Urlaubstage von der Datenbank (Silvester halb), Notiz bereinigt',
+  (select count(*) from public.abwesenheiten where user_id = auth.uid() and status = 'offen' and werktage = 7.5 and notiz = 'Skiurlaub' and entscheidung_von is null), 1);
 select test.throws('Status lässt sich beim Anlegen nicht mitgeben (kein Spaltenrecht)',
   $$insert into public.abwesenheiten (user_id, art, von, bis, status) values (auth.uid(), 'urlaub', '2026-06-01', '2026-06-05', 'genehmigt')$$);
 select test.throws('Werktage lassen sich nicht mitgeben (kein Spaltenrecht)',
@@ -1676,6 +1677,125 @@ select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-0000000000a4
 select test.expect('0031: ohne Rolle keine Baugrundaufträge', (select count(*) from public.baugrundauftraege), 0);
 select test.throws('0031: ohne Rolle kein Anlegen',
   $$insert into public.baugrundauftraege (project_id, erstellt_von) values ('a0000000-0000-4000-8000-000000000001', auth.uid())$$);
+rollback;
+
+-- Personalverwaltung Urlaub und Krankheit (Migration 0034) ---------------------------------
+-- a1 Erste Adminin, a5 Zweiter Admin, a2 Mia Mitarbeiterin, a3 Freiberufler, a4 ohne Rolle
+begin;
+set local role anon;
+select test.throws('0034: anon liest keine Arbeitszeitmodelle', $$select count(*) from public.arbeitszeit_modelle$$);
+select test.throws('0034: anon liest keine Freigaben', $$select count(*) from public.urlaub_freigaben$$);
+select test.throws('0034: anon liest kein Personalprotokoll', $$select count(*) from public.personal_protokoll$$);
+rollback;
+
+begin;
+-- Ausgangslage als Datenbank-Eigentümer (wie der SQL-Editor)
+-- Mia arbeitet Montag bis Donnerstag, der Zweite Admin ab 2027 Dienstag bis Samstag
+insert into public.arbeitszeit_modelle (user_id, gueltig_ab, arbeitstage, wochenstunden, urlaub_vertrag) values
+  ('00000000-0000-4000-8000-0000000000a2', '2026-01-01', '{1,2,3,4}', 30, 30),
+  ('00000000-0000-4000-8000-0000000000a5', '2027-01-01', '{2,3,4,5,6}', 40, 28);
+insert into public.urlaubs_anspruch (user_id, jahr, tage) values ('00000000-0000-4000-8000-0000000000a2', 2026, 24);
+select test.expect('0034: 4-Tage-Woche, Freitag zählt nicht', (public.urlaubstage('00000000-0000-4000-8000-0000000000a2', '2026-10-12', '2026-10-16') * 10)::bigint, 40);
+select test.expect('0034: ohne Modell Montag bis Freitag; 24.12. und 31.12. halb, Feiertage nicht',
+  (public.urlaubstage('00000000-0000-4000-8000-0000000000a5', '2026-12-21', '2026-12-31') * 10)::bigint, 70);
+select test.expect('0034: Heiligabend an einem Arbeitstag zählt 0,5', (public.urlaubstag_wert('00000000-0000-4000-8000-0000000000a2', '2026-12-24') * 10)::bigint, 5);
+select test.expect('0034: halber Tag', (public.urlaubstage('00000000-0000-4000-8000-0000000000a5', '2026-10-12', '2026-10-12', true) * 10)::bigint, 5);
+select test.expect('0034: halber Tag an einem freien Tag ist 0', (public.urlaubstage('00000000-0000-4000-8000-0000000000a2', '2026-10-16', '2026-10-16', true) * 10)::bigint, 0);
+select test.expect('0034: Dienstag bis Samstag ab 2027, Heilige Drei Könige zählt nicht', (public.urlaubstage('00000000-0000-4000-8000-0000000000a5', '2027-01-04', '2027-01-09') * 10)::bigint, 40);
+select test.expect('0034: vor dem Gültigkeitsdatum gilt noch Montag bis Freitag', (public.urlaubstage('00000000-0000-4000-8000-0000000000a5', '2026-10-12', '2026-10-17') * 10)::bigint, 50);
+select test.throws('0034: Wochentag 0 gibt es nicht', $$insert into public.arbeitszeit_modelle (user_id, gueltig_ab, arbeitstage) values ('00000000-0000-4000-8000-0000000000a1', '2026-01-01', '{0,1}')$$);
+select test.throws('0034: Wochentage aufsteigend und ohne Doppelte', $$insert into public.arbeitszeit_modelle (user_id, gueltig_ab, arbeitstage) values ('00000000-0000-4000-8000-0000000000a1', '2026-01-01', '{2,1,1}')$$);
+
+-- Mitarbeiterin
+set local role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-0000000000a2', true);
+select test.expect('0034: Mitarbeiterin sieht nur das eigene Arbeitszeitmodell', (select count(*) from public.arbeitszeit_modelle), 1);
+select test.throws('0034: Mitarbeiterin legt kein Arbeitszeitmodell an', $$insert into public.arbeitszeit_modelle (user_id, gueltig_ab, arbeitstage) values (auth.uid(), '2026-06-01', '{1,2,3,4,5}')$$);
+select test.expect('0034: Mitarbeiterin ändert ihr Arbeitszeitmodell nicht', test.affected($$update public.arbeitszeit_modelle set arbeitstage = '{1,2,3,4,5}'$$), 0);
+insert into public.abwesenheiten (user_id, art, von, bis) values (auth.uid(), 'urlaub', '2026-11-09', '2026-11-13');
+select test.expect('0034: Urlaub Mo–Fr zählt bei der 4-Tage-Woche 4 Tage', (select count(*) from public.abwesenheiten where user_id = auth.uid() and von = '2026-11-09' and werktage = 4), 1);
+insert into public.abwesenheiten (user_id, art, von, bis, halber_tag, stunden) values (auth.uid(), 'ueberstunden', '2026-11-16', '2026-11-16', true, 3.5);
+select test.expect('0034: Überstundenabbau ist ein offener Antrag, halber Tag, mit Stunden',
+  (select count(*) from public.abwesenheiten where user_id = auth.uid() and art = 'ueberstunden' and status = 'offen' and werktage = 0.5 and stunden = 3.5), 1);
+select test.throws('0034: halber Tag nur für einen einzelnen Tag', $$insert into public.abwesenheiten (user_id, art, von, bis, halber_tag) values (auth.uid(), 'urlaub', '2026-11-30', '2026-12-01', true)$$);
+select test.throws('0034: Stunden nur beim Überstundenabbau', $$insert into public.abwesenheiten (user_id, art, von, bis, stunden) values (auth.uid(), 'urlaub', '2026-11-30', '2026-11-30', 8)$$);
+select test.throws('0034: an einem freien Tag gibt es nichts abzubauen', $$insert into public.abwesenheiten (user_id, art, von, bis) values (auth.uid(), 'ueberstunden', '2026-11-20', '2026-11-20')$$);
+select test.throws('0034: Mitarbeiterin trägt nichts für andere nach', $$insert into public.abwesenheiten (user_id, art, von, bis) values ('00000000-0000-4000-8000-0000000000a5', 'urlaub', '2026-11-30', '2026-11-30')$$);
+select test.throws('0034: Meldestatus beim Anlegen nur durch Admins', $$insert into public.abwesenheiten (user_id, art, von, bis, gemeldet_am) values (auth.uid(), 'krank', '2026-11-23', '2026-11-24', '2026-11-24')$$);
+insert into public.abwesenheiten (user_id, art, von, bis) values (auth.uid(), 'krank', '2026-11-23', '2026-11-24');
+select test.throws('0034: Meldestatus der eigenen Krankmeldung setzt nur ein Admin', $$update public.abwesenheiten set gemeldet_am = '2026-11-25' where user_id = auth.uid() and art = 'krank'$$);
+select test.throws('0034: Mitarbeiterin storniert nichts', $$update public.abwesenheiten set status = 'storniert' where user_id = auth.uid() and art = 'krank'$$);
+insert into public.urlaub_freigaben (user_id, jahr, stand) values (auth.uid(), 2026, '{"saldo": 4}');
+select test.expect('0034: eigene Jahresübersicht bestätigt, Zeitpunkt von der Datenbank', (select count(*) from public.urlaub_freigaben where user_id = auth.uid() and jahr = 2026 and bestaetigt_am is not null), 1);
+select test.throws('0034: Bestätigen nur für sich selbst', $$insert into public.urlaub_freigaben (user_id, jahr, stand) values ('00000000-0000-4000-8000-0000000000a5', 2026, '{}')$$);
+select test.throws('0034: Freigabe lässt sich nicht ändern', $$update public.urlaub_freigaben set stand = '{}'$$);
+select test.expect('0034: Mitarbeiterin liest kein Personalprotokoll, auch nicht über sich', (select count(*) from public.personal_protokoll), 0);
+
+-- Erste Adminin: Modelle, Nachtrag, Genehmigung, Meldestatus, Storno, Übernahme
+select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-0000000000a1', true);
+select test.expect('0034: Adminin sieht alle Arbeitszeitmodelle', (select count(*) from public.arbeitszeit_modelle), 2);
+insert into public.arbeitszeit_modelle (user_id, gueltig_ab, arbeitstage, wochenstunden, urlaub_vertrag, notiz) values ('00000000-0000-4000-8000-0000000000a2', '2026-11-01', '{1,2,3,4,5}', 38, 30, ' ab November Vollzeit ');
+select test.expect('0034: neues Modell rechnet betroffene Einträge neu (4 → 5 Tage)', (select count(*) from public.abwesenheiten where user_id = '00000000-0000-4000-8000-0000000000a2' and von = '2026-11-09' and werktage = 5), 1);
+select test.expect('0034: Modell vermerkt, wer es gesetzt hat; Notiz bereinigt',
+  (select count(*) from public.arbeitszeit_modelle where user_id = '00000000-0000-4000-8000-0000000000a2' and gueltig_ab = '2026-11-01' and geaendert_von = auth.uid() and notiz = 'ab November Vollzeit'), 1);
+select test.throws('0034: Gültigkeitsdatum lässt sich nicht ändern', $$update public.arbeitszeit_modelle set gueltig_ab = '2026-12-01' where gueltig_ab = '2026-11-01'$$);
+select test.throws('0034: Arbeitszeitmodell löschen geht nicht', $$delete from public.arbeitszeit_modelle$$);
+insert into public.abwesenheiten (user_id, art, von, bis, notiz) values ('00000000-0000-4000-8000-0000000000a2', 'urlaub', '2026-02-02', '2026-02-06', 'aus der Liste');
+select test.expect('0034: Nachtrag für eine andere Person ist sofort genehmigt, mit Vermerk',
+  (select count(*) from public.abwesenheiten where user_id = '00000000-0000-4000-8000-0000000000a2' and von = '2026-02-02' and status = 'genehmigt'
+     and erfasst_von = auth.uid() and entscheidung_von = auth.uid() and werktage = 4), 1);
+insert into public.abwesenheiten (user_id, art, von, bis) values (auth.uid(), 'urlaub', '2026-03-02', '2026-03-03');
+select test.expect('0034: für sich selbst ist es ein normaler, offener Antrag (kein Nachtrag)',
+  (select count(*) from public.abwesenheiten where user_id = auth.uid() and von = '2026-03-02' and status = 'offen' and erfasst_von is null and entscheidung_von is null), 1);
+insert into public.abwesenheiten (user_id, art, von, bis, gemeldet_am) values ('00000000-0000-4000-8000-0000000000a2', 'krank', '2026-07-15', '2026-07-15', '2026-07-15');
+select test.expect('0034: nachgetragene Krankmeldung mit Meldestatus', (select count(*) from public.abwesenheiten where von = '2026-07-15' and art = 'krank' and gemeldet_von = auth.uid() and erfasst_von = auth.uid()), 1);
+select test.expect('0034: Überstundenabbau genehmigen', test.affected($$update public.abwesenheiten set status = 'genehmigt' where art = 'ueberstunden'$$), 1);
+select test.expect('0034: Meldestatus der Krankmeldung setzen', test.affected($$update public.abwesenheiten set gemeldet_am = '2026-11-25' where von = '2026-11-23' and art = 'krank'$$), 1);
+select test.expect('0034: Meldestatus vermerkt, wer gemeldet hat', (select count(*) from public.abwesenheiten where von = '2026-11-23' and gemeldet_von = auth.uid()), 1);
+select test.throws('0034: Meldestatus nur bei Krankmeldungen', $$update public.abwesenheiten set gemeldet_am = '2026-11-25' where von = '2026-02-02'$$);
+select test.throws('0034: offene Anträge werden abgelehnt, nicht storniert', $$update public.abwesenheiten set status = 'storniert' where von = '2026-11-09'$$);
+select test.throws('0034: eigene Einträge storniert ein anderer Admin', $$update public.abwesenheiten set status = 'storniert' where user_id = auth.uid()$$);
+select test.expect('0034: genehmigten Urlaub stornieren (Korrektur)', test.affected($$update public.abwesenheiten set status = 'storniert', storno_grund = ' falsches Datum ' where von = '2026-02-02'$$), 1);
+select test.expect('0034: Storno vermerkt wer, wann und warum; die Genehmigung bleibt stehen',
+  (select count(*) from public.abwesenheiten where von = '2026-02-02' and status = 'storniert' and storniert_von = auth.uid() and storniert_am is not null
+     and storno_grund = 'falsches Datum' and entscheidung_von = auth.uid()), 1);
+select test.throws('0034: stornierte Einträge bleiben, wie sie sind', $$update public.abwesenheiten set storno_grund = 'anders' where von = '2026-02-02'$$);
+select test.expect('0034: nach dem Storno ist der Zeitraum frei', test.affected($$insert into public.abwesenheiten (user_id, art, von, bis) values ('00000000-0000-4000-8000-0000000000a2', 'urlaub', '2026-02-03', '2026-02-06')$$), 1);
+select test.throws('0034: auch Admins löschen keine Abwesenheit', $$delete from public.abwesenheiten$$);
+select test.expect('0034: Übernahme aus der bisherigen Liste und Notiz setzen',
+  test.affected($$update public.urlaubs_anspruch set uebernommen_urlaub = 20, uebernommen_krank = 1, notiz = 'Übernahme Stand 11.12.' where user_id = '00000000-0000-4000-8000-0000000000a2' and jahr = 2026$$), 1);
+select test.throws('0034: Übernahme nicht negativ', $$update public.urlaubs_anspruch set uebernommen_urlaub = -1$$);
+select test.expect('0034: Adminin sieht die Freigabe der Mitarbeiterin', (select count(*) from public.urlaub_freigaben where user_id = '00000000-0000-4000-8000-0000000000a2'), 1);
+select test.throws('0034: Adminin bestätigt nicht im Namen anderer', $$insert into public.urlaub_freigaben (user_id, jahr, stand) values ('00000000-0000-4000-8000-0000000000a2', 2026, '{}')$$);
+select test.expect('0034: Protokoll hält den Storno fest, mit Person und altem Status',
+  (select count(*) from public.personal_protokoll where user_id = '00000000-0000-4000-8000-0000000000a2' and bereich = 'abwesenheit' and aktion = 'geaendert'
+     and actor = auth.uid() and neu->>'status' = 'storniert' and alt->>'status' = 'genehmigt'), 1);
+select test.expect('0034: Protokoll hält die Neuberechnung durch das neue Modell fest',
+  (select count(*) from public.personal_protokoll where user_id = '00000000-0000-4000-8000-0000000000a2' and bereich = 'abwesenheit' and (neu->>'werktage')::numeric = 5 and (alt->>'werktage')::numeric = 4), 1);
+select test.expect('0034: Protokoll: Modell, Übernahme und Freigabe',
+  (select count(distinct bereich) from public.personal_protokoll where user_id = '00000000-0000-4000-8000-0000000000a2' and bereich in ('arbeitszeit', 'anspruch', 'freigabe')), 3);
+select test.throws('0034: Protokoll lässt sich nicht beschreiben', $$insert into public.personal_protokoll (user_id, bereich, aktion) values (auth.uid(), 'anspruch', 'angelegt')$$);
+select test.throws('0034: Protokoll lässt sich nicht ändern', $$update public.personal_protokoll set aktion = 'angelegt'$$);
+select test.throws('0034: Protokoll lässt sich nicht löschen', $$delete from public.personal_protokoll$$);
+select test.expect('0034: Kalender (Admin): Überstundenabbau mit Art, stornierter Urlaub fehlt',
+  (select count(*) from public.kalender_abwesenheiten('2026-01-01', '2026-12-31') where name = 'Mia Mitarbeiterin' and (art = 'ueberstunden' or von = '2026-02-02')), 1);
+
+-- Mitarbeiterin: sieht Storno und Übernahme bei sich, im Kalender bei niemandem einen Grund
+select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-0000000000a2', true);
+select test.expect('0034: Mitarbeiterin sieht den Storno ihres Eintrags mit Grund', (select count(*) from public.abwesenheiten where status = 'storniert' and storno_grund = 'falsches Datum'), 1);
+select test.expect('0034: Mitarbeiterin sieht ihre Übernahme', (select count(*) from public.urlaubs_anspruch where uebernommen_urlaub = 20), 1);
+select test.expect('0034: Kalender (Mitarbeiterin): Überstundenabbau nur als "abwesend"', (select count(*) from public.kalender_abwesenheiten('2026-01-01', '2026-12-31') where art is not null), 0);
+select test.expect('0034: Mitarbeiterin sieht kein fremdes Arbeitszeitmodell', (select count(*) from public.arbeitszeit_modelle where user_id <> auth.uid()), 0);
+
+-- Freiberufler und ohne Rolle: nichts
+select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-0000000000a3', true);
+select test.expect('0034: Freiberufler sieht keine Arbeitszeitmodelle, Freigaben oder Protokolle',
+  (select count(*) from public.arbeitszeit_modelle) + (select count(*) from public.urlaub_freigaben) + (select count(*) from public.personal_protokoll), 0);
+select test.throws('0034: Freiberufler bestätigt nichts', $$insert into public.urlaub_freigaben (user_id, jahr, stand) values (auth.uid(), 2026, '{}')$$);
+select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-0000000000a4', true);
+select test.expect('0034: ohne Rolle nichts sichtbar',
+  (select count(*) from public.arbeitszeit_modelle) + (select count(*) from public.urlaub_freigaben) + (select count(*) from public.personal_protokoll), 0);
+select test.throws('0034: ohne Rolle kein Überstundenabbau', $$insert into public.abwesenheiten (user_id, art, von, bis) values (auth.uid(), 'ueberstunden', '2026-06-01', '2026-06-01')$$);
 rollback;
 
 -- Seed-Plausibilität -----------------------------------------------------------
