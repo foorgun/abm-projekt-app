@@ -1,5 +1,6 @@
 // Entfernt die Testanträge, die check:roles anlegt (Urlaub 02.–03.03.2099 mit der festen Notiz aus lib/pruefdaten.ts).
-// Nur diese Zeilen: alle Merkmale müssen passen. Zeigt sie vorher an. Braucht den Secret key (Löschen ist sonst gesperrt).
+// Nur diese Zeilen: alle Merkmale müssen passen. Ihre Einträge im Personalprotokoll (Migration 0034) gehen mit.
+// Zeigt sie vorher an. Braucht den Secret key (Löschen ist sonst gesperrt).
 // Aufruf: npm run aufraeumen:pruefdaten -- --ziel development|production
 import { TEST_BIS, TEST_NOTIZ, TEST_VON } from "./lib/pruefdaten";
 import { adminClient, die, waehleZiel } from "./lib/server";
@@ -18,3 +19,10 @@ for (const r of rows) console.log(`  ${r.id}  ${TEST_VON} bis ${TEST_BIS}  ${r.s
 const del = await sb.from("abwesenheiten").delete().in("id", rows.map((r) => r.id)).eq("art", "urlaub").eq("von", TEST_VON).eq("bis", TEST_BIS).eq("notiz", TEST_NOTIZ).select("id");
 if (del.error) die(`Löschen fehlgeschlagen: ${del.error.message}`);
 console.log(`${del.data?.length ?? 0} von ${rows.length} Testanträgen gelöscht.`);
+const ids = (del.data ?? []).map((r) => r.id as string);
+if (ids.length) {
+  // Ohne Migration 0034 gibt es die Tabelle noch nicht: dann nur ein Hinweis
+  const prot = await sb.from("personal_protokoll").delete().eq("bereich", "abwesenheit").in("ref", ids).select("id");
+  if (prot.error) console.log(`Hinweis: Personalprotokoll nicht bereinigt (${prot.error.message}).`);
+  else console.log(`${prot.data?.length ?? 0} Protokolleinträge der Testanträge entfernt.`);
+}

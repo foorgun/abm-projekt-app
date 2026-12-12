@@ -2072,7 +2072,7 @@ a.list-item:hover {
 
 .abw-stand {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: var(--sp-4);
   margin: 0;
 }
@@ -2228,8 +2228,72 @@ a.list-item:hover {
   color: var(--text);
 }
 
+.abw-kalender td[data-art="ueberstunden"],
+.abw-probe[data-art="ueberstunden"] {
+  background: var(--info);
+  color: var(--on-accent);
+}
+
 .abw-legende {
   margin-top: var(--sp-3);
+}
+
+/* Nebenzahlen unter dem Urlaubsstand (Krankheit, Überstundenabbau) und Bestätigung der Übersicht */
+.abw-nebenzahlen {
+  margin-top: var(--sp-4);
+}
+
+.abw-freigabe {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  margin-top: var(--sp-4);
+  padding-top: var(--sp-3);
+  border-top: 1px solid var(--border);
+  font-size: var(--fs-13);
+}
+
+.abw-freigabe svg {
+  vertical-align: -2px;
+}
+
+/* stornierte Einträge bleiben sichtbar, treten aber zurück */
+.abw-zeile[data-storniert] .list-item-title {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
+/* Hinweis in der Teamtabelle: Anspruch weicht vom Modell ab, Krankmeldung nicht gemeldet */
+.abw-abweichung {
+  color: var(--warn);
+  font-weight: 600;
+}
+
+.abw-liste-kompakt .list-item {
+  padding-left: 0;
+  padding-right: 0;
+}
+
+.abw-wochentage {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2) var(--sp-4);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.abw-wochentage legend {
+  width: 100%;
+  margin-bottom: var(--sp-1);
+  font-size: var(--fs-12);
+  color: var(--muted);
+}
+
+.drawer.drawer-wide {
+  width: min(720px, 100%);
 }
 
 .abw-probe {
@@ -2246,6 +2310,12 @@ a.list-item:hover {
 .abw-probe[data-frei] {
   background: transparent;
   border: 1px dashed var(--border-strong);
+}
+
+@media (max-width: 900px) {
+  .abw-stand {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 
 @media (max-width: 640px) {

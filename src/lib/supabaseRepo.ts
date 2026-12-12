@@ -77,6 +77,9 @@ import {
   toTask,
   toTeamMember,
   toUrlaubsAnspruch,
+  toArbeitszeitModell,
+  toUrlaubFreigabe,
+  toPersonalProtokoll,
   type Row,
 } from "./supabase/mappers";
 import type { ActivityKind, AgentSettings, BueroDaten, Dataset, KalenderEintrag, MailboxStatus, StaffMember, StandortWert } from "./types";
@@ -315,7 +318,7 @@ export function createSupabaseRepo(): Repo {
           userNames(),
         ]);
       // Urlaub und Krankheit: nur für Admin und Mitarbeiter (Freiberufler bekämen ohnehin keine Zeile)
-      const [absences, entitlements, staffRows, protokolle, bueroRows, standortRows, erklaerungen, baugrund] = isStaff()
+      const [absences, entitlements, staffRows, protokolle, bueroRows, standortRows, erklaerungen, baugrund, modelle, freigaben] = isStaff()
         ? await Promise.all([
             all(sb, "abwesenheiten", COLS.abwesenheiten, ["von", "id"]),
             all(sb, "urlaubs_anspruch", COLS.urlaubs_anspruch, ["jahr", "user_id"]),
@@ -329,8 +332,11 @@ export function createSupabaseRepo(): Repo {
             all(sb, "einverstaendniserklaerungen", COLS.einverstaendniserklaerungen, ["erstellt_am", "id"]),
             // Baugrundaufträge an Clayton (Migration 0031): nur Admin und Mitarbeiter
             all(sb, "baugrundauftraege", COLS.baugrundauftraege, ["erstellt_am", "id"]),
+            // Arbeitszeitmodelle und Freigaben (Migration 0034): eigene, Admins alle
+            all(sb, "arbeitszeit_modelle", COLS.arbeitszeit_modelle, ["user_id", "gueltig_ab"]),
+            all(sb, "urlaub_freigaben", COLS.urlaub_freigaben, ["bestaetigt_am", "id"]),
           ])
-        : [[], [], [], [], [], [], null, []];
+        : [[], [], [], [], [], [], null, [], [], []];
       const mitarbeiter: StaffMember[] = staffRows
         .filter((r) => r.role === "admin" || r.role === "mitarbeiter")
         .map((r) => ({ id: r.user_id, name: (r.full_name as string)?.trim() || "Unbekannt", role: r.role }))
@@ -365,6 +371,8 @@ export function createSupabaseRepo(): Repo {
         mitarbeiter,
         abwesenheiten: absences.map((a) => toAbwesenheit(a, names)),
         urlaubsAnspruch: entitlements.map(toUrlaubsAnspruch),
+        arbeitszeitModelle: modelle.map((m) => toArbeitszeitModell(m, names)),
+        urlaubFreigaben: freigaben.map(toUrlaubFreigabe),
         buero: bueroRows[0] ? bueroAus(bueroRows[0]) : null,
         // neueste zuerst
         planungsprotokolle: protokolle.map((r) => toPlanungsprotokoll(r, names)).reverse(),
@@ -943,13 +951,13 @@ export function createSupabaseRepo(): Repo {
       if (error) fail(error);
     },
     // ------------------------------------------------------------- Urlaub und Krankheit
-    // Wer was darf, wie viele Werktage es sind und ob sich etwas überschneidet, entscheidet die Datenbank (Migration 0012).
+    // Wer was darf, wie viele Tage es sind und ob sich etwas überschneidet, entscheidet die Datenbank (Migrationen 0012, 0034).
 
-    async requestUrlaub({ von, bis, notiz }) {
+    async requestUrlaub({ von, bis, notiz, art, halberTag, stunden }) {
       requireStaff();
       const { data, error } = await sb
         .from("abwesenheiten")
-        .insert({ user_id: await userId(), art: "urlaub", von, bis, notiz: notiz?.trim() || null })
+        .insert({ user_id: await userId(), art: art ?? "urlaub", von, bis, notiz: notiz?.trim() || null, halber_tag: Boolean(halberTag), stunden: art === "ueberstunden" ? stunden ?? null : null })
         .select(COLS.abwesenheiten)
         .single();
       if (error) fail(error, "Der Antrag konnte nicht gespeichert werden");
@@ -989,14 +997,80 @@ export function createSupabaseRepo(): Repo {
       if (!data?.length) throw new Error("Eintrag nicht gefunden");
     },
 
-    async setUrlaubsAnspruch(userIdOf, jahr, { tage, uebertrag }) {
+    async nachtragen({ userId: fuer, art, von, bis, halberTag, stunden, notiz, gemeldetAm }) {
       if (user.role !== "admin") throw new PermissionError();
+      if (fuer === uid) throw new Error("Für sich selbst bitte normal beantragen; nachtragen kann nur ein anderer Admin.");
+      const krank = art === "krank";
+      const { data, error } = await sb
+        .from("abwesenheiten")
+        .insert({
+          user_id: fuer,
+          art,
+          von,
+          bis,
+          notiz: krank ? null : notiz?.trim() || null,
+          halber_tag: !krank && Boolean(halberTag),
+          stunden: art === "ueberstunden" ? stunden ?? null : null,
+          gemeldet_am: krank ? gemeldetAm ?? null : null,
+        })
+        .select(COLS.abwesenheiten)
+        .single();
+      if (error) fail(error, "Der Eintrag konnte nicht nachgetragen werden");
+      return toAbwesenheit(data as unknown as Row);
+    },
+
+    async stornieren(id, grund) {
+      if (user.role !== "admin") throw new PermissionError();
+      const { data, error } = await sb.from("abwesenheiten").update({ status: "storniert", storno_grund: grund?.trim() || null }).eq("id", id).select("id");
+      if (error) fail(error, "Der Eintrag konnte nicht storniert werden");
+      if (!data?.length) throw new Error("Eintrag nicht gefunden");
+    },
+
+    async setKrankGemeldet(id, gemeldetAm) {
+      if (user.role !== "admin") throw new PermissionError();
+      const { data, error } = await sb.from("abwesenheiten").update({ gemeldet_am: gemeldetAm }).eq("id", id).eq("art", "krank").select("id");
+      if (error) fail(error, "Der Meldestatus konnte nicht gespeichert werden");
+      if (!data?.length) throw new Error("Eintrag nicht gefunden");
+    },
+
+    async setUrlaubsAnspruch(userIdOf, jahr, { tage, uebertrag, uebernommenUrlaub, uebernommenKrank, notiz }) {
+      if (user.role !== "admin") throw new PermissionError();
+      const werte: Row = { tage, uebertrag };
+      if (uebernommenUrlaub !== undefined) werte.uebernommen_urlaub = uebernommenUrlaub;
+      if (uebernommenKrank !== undefined) werte.uebernommen_krank = uebernommenKrank;
+      if (notiz !== undefined) werte.notiz = notiz?.trim() || null;
       // Kein upsert: der schriebe auch user_id und jahr neu, dafür gibt es kein Recht (0012, Spaltenrechte)
-      const upd = await sb.from("urlaubs_anspruch").update({ tage, uebertrag }).eq("user_id", userIdOf).eq("jahr", jahr).select("user_id");
+      const upd = await sb.from("urlaubs_anspruch").update(werte).eq("user_id", userIdOf).eq("jahr", jahr).select("user_id");
       if (upd.error) fail(upd.error, "Der Anspruch konnte nicht gespeichert werden");
       if (upd.data?.length) return;
-      const { error } = await sb.from("urlaubs_anspruch").insert({ user_id: userIdOf, jahr, tage, uebertrag });
+      const { error } = await sb.from("urlaubs_anspruch").insert({ user_id: userIdOf, jahr, ...werte });
       if (error) fail(error, "Der Anspruch konnte nicht gespeichert werden");
+    },
+
+    async setArbeitszeitModell({ userId: fuer, gueltigAb, arbeitstage, wochenstunden, urlaubVertrag, notiz }) {
+      if (user.role !== "admin") throw new PermissionError();
+      const werte = { arbeitstage: [...new Set(arbeitstage)].sort((a, b) => a - b), wochenstunden, urlaub_vertrag: urlaubVertrag, notiz: notiz?.trim() || null };
+      // wie beim Anspruch: erst ändern (gleiches Gültigkeitsdatum), sonst neu anlegen
+      const upd = await sb.from("arbeitszeit_modelle").update(werte).eq("user_id", fuer).eq("gueltig_ab", gueltigAb).select("user_id");
+      if (upd.error) fail(upd.error, "Das Arbeitszeitmodell konnte nicht gespeichert werden");
+      if (upd.data?.length) return;
+      const { error } = await sb.from("arbeitszeit_modelle").insert({ user_id: fuer, gueltig_ab: gueltigAb, ...werte });
+      if (error) fail(error, "Das Arbeitszeitmodell konnte nicht gespeichert werden");
+    },
+
+    async bestaetigeJahr(jahr, stand) {
+      requireStaff();
+      const { error } = await sb.from("urlaub_freigaben").insert({ user_id: await userId(), jahr, stand });
+      if (error) fail(error, "Die Bestätigung konnte nicht gespeichert werden");
+    },
+
+    async personalProtokoll(fuer) {
+      if (user.role !== "admin") throw new PermissionError();
+      let query = sb.from("personal_protokoll").select(COLS.personal_protokoll).order("at", { ascending: false }).order("id", { ascending: false }).limit(500);
+      if (fuer) query = query.eq("user_id", fuer);
+      const [{ data, error }, names] = await Promise.all([query, userNames()]);
+      if (error) fail(error, "Das Protokoll konnte nicht geladen werden");
+      return ((data ?? []) as unknown as Row[]).map((r) => toPersonalProtokoll(r, names));
     },
 
     async kalenderAbwesenheiten(von, bis): Promise<KalenderEintrag[]> {

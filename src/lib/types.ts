@@ -483,6 +483,9 @@ export interface Dataset extends Snapshot {
   /** Urlaub und Krankheit: eigene Zeilen, für Admins alle. Leer für Freiberufler (RLS). */
   abwesenheiten: Abwesenheit[];
   urlaubsAnspruch: UrlaubsAnspruch[];
+  /** Arbeitszeitmodelle und Freigaben (Migration 0034): eigene, für Admins alle. Fehlen vor 0034 und für Freiberufler. */
+  arbeitszeitModelle?: ArbeitszeitModell[];
+  urlaubFreigaben?: UrlaubFreigabe[];
   /** Bürodaten für das Planungsprotokoll. null, solange keine eingetragen sind, und für Freiberufler. */
   buero: BueroDaten | null;
   /** Erzeugte Planungsprotokolle (neueste zuerst). Leer für Freiberufler (RLS). */
@@ -503,8 +506,10 @@ export interface StaffMember {
   role: "admin" | "mitarbeiter";
 }
 
-export type AbwesenheitArt = "urlaub" | "krank";
-export type AbwesenheitStatus = "offen" | "genehmigt" | "abgelehnt" | "zurueckgezogen";
+/** "ueberstunden" = Überstundenabbau (Migration 0034): Genehmigung wie Urlaub, zählt nicht gegen das Urlaubskonto. */
+export type AbwesenheitArt = "urlaub" | "krank" | "ueberstunden";
+/** "storniert": Korrektur durch einen Admin (Migration 0034). Der Eintrag bleibt sichtbar, zählt aber nicht mehr. */
+export type AbwesenheitStatus = "offen" | "genehmigt" | "abgelehnt" | "zurueckgezogen" | "storniert";
 
 export interface Abwesenheit {
   id: string;
@@ -513,16 +518,29 @@ export interface Abwesenheit {
   von: string;
   /** Letzter Tag. null nur bei einer Krankmeldung ohne Ende ("noch krank"). */
   bis: string | null;
-  /** Werktage (nur Urlaub), von der Datenbank berechnet. */
+  /** Urlaubstage (Urlaub und Überstundenabbau) nach dem Arbeitszeitmodell der Person, von der Datenbank berechnet. */
   werktage: number | null;
   /** Krankmeldungen sind sofort "genehmigt" (keine Genehmigung nötig). */
   status: AbwesenheitStatus;
-  /** Nur bei Urlaub. Krankmeldungen haben nie eine Notiz (keine Diagnose). */
+  /** Nur bei Urlaub und Überstundenabbau. Krankmeldungen haben nie eine Notiz (keine Diagnose). */
   notiz: string | null;
   entscheidungVon: string | null;
   entscheidungAm: string | null;
   ablehnGrund: string | null;
   createdAt: string;
+  /** Halber Tag (nur ein einzelner Tag, nicht bei Krankmeldungen). Fehlt vor Migration 0034. */
+  halberTag?: boolean;
+  /** Überstundenabbau in Stunden (optional, zusätzlich zu den Tagen) */
+  stunden?: number | null;
+  /** Krankmeldung an die Lohnbuchhaltung gemeldet (Datum; setzt nur ein Admin) */
+  gemeldetAm?: string | null;
+  /** Anzeigename, wer gemeldet hat */
+  gemeldetVon?: string | null;
+  /** Anzeigename des Admins, der den Eintrag für die Person nachgetragen hat */
+  erfasstVon?: string | null;
+  storniertVon?: string | null;
+  storniertAm?: string | null;
+  stornoGrund?: string | null;
 }
 
 export interface UrlaubsAnspruch {
@@ -530,6 +548,61 @@ export interface UrlaubsAnspruch {
   jahr: number;
   tage: number;
   uebertrag: number;
+  /** Aus der bisherigen Liste übernommene Urlaubstage, die nicht einzeln in der App stehen (Migration 0034) */
+  uebernommenUrlaub?: number;
+  /** Aus der bisherigen Liste übernommene Krankheitstage ohne Einzeldaten */
+  uebernommenKrank?: number;
+  /** Notiz zu Übertrag und Übernahme, z. B. "2 Tage Rest für 04./05.01. vorgesehen" */
+  notiz?: string | null;
+}
+
+/** Arbeitszeitmodell einer Person ab einem Datum (Migration 0034). Ohne Modell gilt Montag bis Freitag und 30 Tage. */
+export interface ArbeitszeitModell {
+  userId: string;
+  gueltigAb: string;
+  /** ISO-Wochentage 1 (Montag) bis 7 (Sonntag), aufsteigend */
+  arbeitstage: number[];
+  wochenstunden: number | null;
+  /** Vertragsurlaub bezogen auf eine 5-Tage-Woche */
+  urlaubVertrag: number;
+  notiz: string | null;
+  geaendertVon: string | null;
+  geaendertAm: string;
+}
+
+/** Zahlen der Jahresübersicht, wie die Person sie bestätigt hat. */
+export interface FreigabeStand {
+  anspruch: number;
+  uebertrag: number;
+  genommen: number;
+  geplant: number;
+  beantragt: number;
+  saldo: number;
+  krank: number;
+  ueberstunden: number;
+}
+
+/** Bestätigung der eigenen Jahresübersicht (Migration 0034). Nur die Person selbst legt sie an; nie geändert. */
+export interface UrlaubFreigabe {
+  id: string;
+  userId: string;
+  jahr: number;
+  stand: Partial<FreigabeStand>;
+  bestaetigtAm: string;
+}
+
+/** Eintrag im Personalprotokoll (Migration 0034, nur Admins). */
+export interface PersonalProtokollEintrag {
+  id: string;
+  at: string;
+  /** Anzeigename; "System" ohne angemeldeten Benutzer (Migration, Skript) */
+  actor: string;
+  userId: string;
+  bereich: "abwesenheit" | "anspruch" | "arbeitszeit" | "freigabe";
+  aktion: "angelegt" | "geaendert";
+  ref: string | null;
+  alt: Record<string, unknown> | null;
+  neu: Record<string, unknown> | null;
 }
 
 /** Eintrag im Abwesenheitskalender. `art` ist nur für Admins gesetzt; alle anderen sehen nur "abwesend". */

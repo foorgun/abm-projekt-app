@@ -3,6 +3,9 @@
 import type { StepDefinition } from "../steps";
 import type {
   Abwesenheit,
+  ArbeitszeitModell,
+  PersonalProtokollEintrag,
+  UrlaubFreigabe,
   Activity,
   AgentFeedback,
   AgentRule,
@@ -52,8 +55,13 @@ export const COLS = {
   einverstaendniserklaerungen: "id, project_id, erstellt_von, erstellt_am, dokument_id",
   baugrundauftraege: "id, project_id, erstellt_von, erstellt_am, dokument_id",
   documents: "id, project_id, name, folder_path, storage_path, mime, size_bytes, source, source_item_id, received_on, uploaded_by, created_at, doc_type, meta",
-  abwesenheiten: "id, user_id, art, von, bis, werktage, status, notiz, entscheidung_von, entscheidung_am, ablehn_grund, created_at",
-  urlaubs_anspruch: "user_id, jahr, tage, uebertrag",
+  // Spalten ab Migration 0034 (halber_tag … storno_grund, uebernommen_*, notiz): die Migration muss vor dem Frontend live sein
+  abwesenheiten:
+    "id, user_id, art, von, bis, werktage, status, notiz, entscheidung_von, entscheidung_am, ablehn_grund, created_at, halber_tag, stunden, gemeldet_am, gemeldet_von, erfasst_von, storniert_von, storniert_am, storno_grund",
+  urlaubs_anspruch: "user_id, jahr, tage, uebertrag, uebernommen_urlaub, uebernommen_krank, notiz",
+  arbeitszeit_modelle: "user_id, gueltig_ab, arbeitstage, wochenstunden, urlaub_vertrag, notiz, geaendert_von, geaendert_am",
+  urlaub_freigaben: "id, user_id, jahr, stand, bestaetigt_am",
+  personal_protokoll: "id, at, actor, user_id, bereich, aktion, ref, alt, neu",
   project_drafts:
     "id, status, fields, form, doc_type, file_name, file_size, file_mime, storage_path, project_id, created_by, created_at, updated_at, project_draft_files(id, draft_id, sort, file_name, file_size, file_mime, doc_type, status, error, fields, meta, storage_path, document_id)",
   project_draft_files: "id, draft_id, sort, file_name, file_size, file_mime, doc_type, status, error, fields, meta, storage_path, document_id",
@@ -264,23 +272,73 @@ export const toDocument = (r: Row, names: Map<string, string> = new Map()): Proj
   meta: r.meta && typeof r.meta === "object" ? r.meta : {},
 });
 
-/** Urlaubsantrag oder Krankmeldung. `entscheidungVon` wird zum Anzeigenamen. */
-export const toAbwesenheit = (r: Row, names: Map<string, string> = new Map()): Abwesenheit => ({
-  id: r.id,
+/** Urlaubsantrag, Überstundenabbau oder Krankmeldung. Benutzer-IDs (Entscheidung, Meldung, Nachtrag, Storno) werden zu Anzeigenamen. */
+export const toAbwesenheit = (r: Row, names: Map<string, string> = new Map()): Abwesenheit => {
+  const name = (id: string | null | undefined) => (id ? names.get(id) ?? "Unbekannt" : null);
+  return {
+    id: r.id,
+    userId: r.user_id,
+    art: r.art,
+    von: r.von,
+    bis: r.bis ?? null,
+    werktage: r.werktage == null ? null : Number(r.werktage),
+    status: r.status,
+    notiz: r.notiz ?? null,
+    entscheidungVon: name(r.entscheidung_von),
+    entscheidungAm: r.entscheidung_am ? stamp(r.entscheidung_am) : null,
+    ablehnGrund: r.ablehn_grund ?? null,
+    createdAt: stamp(r.created_at),
+    halberTag: Boolean(r.halber_tag),
+    stunden: r.stunden == null ? null : Number(r.stunden),
+    gemeldetAm: r.gemeldet_am ?? null,
+    gemeldetVon: name(r.gemeldet_von),
+    erfasstVon: name(r.erfasst_von),
+    storniertVon: name(r.storniert_von),
+    storniertAm: r.storniert_am ? stamp(r.storniert_am) : null,
+    stornoGrund: r.storno_grund ?? null,
+  };
+};
+
+export const toUrlaubsAnspruch = (r: Row): UrlaubsAnspruch => ({
   userId: r.user_id,
-  art: r.art,
-  von: r.von,
-  bis: r.bis ?? null,
-  werktage: r.werktage == null ? null : Number(r.werktage),
-  status: r.status,
+  jahr: Number(r.jahr),
+  tage: Number(r.tage),
+  uebertrag: Number(r.uebertrag),
+  uebernommenUrlaub: r.uebernommen_urlaub == null ? 0 : Number(r.uebernommen_urlaub),
+  uebernommenKrank: r.uebernommen_krank == null ? 0 : Number(r.uebernommen_krank),
   notiz: r.notiz ?? null,
-  entscheidungVon: r.entscheidung_von ? names.get(r.entscheidung_von) ?? "Unbekannt" : null,
-  entscheidungAm: r.entscheidung_am ? stamp(r.entscheidung_am) : null,
-  ablehnGrund: r.ablehn_grund ?? null,
-  createdAt: stamp(r.created_at),
 });
 
-export const toUrlaubsAnspruch = (r: Row): UrlaubsAnspruch => ({ userId: r.user_id, jahr: Number(r.jahr), tage: Number(r.tage), uebertrag: Number(r.uebertrag) });
+export const toArbeitszeitModell = (r: Row, names: Map<string, string> = new Map()): ArbeitszeitModell => ({
+  userId: r.user_id,
+  gueltigAb: r.gueltig_ab,
+  arbeitstage: (Array.isArray(r.arbeitstage) ? r.arbeitstage : []).map(Number),
+  wochenstunden: r.wochenstunden == null ? null : Number(r.wochenstunden),
+  urlaubVertrag: Number(r.urlaub_vertrag),
+  notiz: r.notiz ?? null,
+  geaendertVon: r.geaendert_von ? names.get(r.geaendert_von) ?? "Unbekannt" : null,
+  geaendertAm: stamp(r.geaendert_am),
+});
+
+export const toUrlaubFreigabe = (r: Row): UrlaubFreigabe => ({
+  id: r.id,
+  userId: r.user_id,
+  jahr: Number(r.jahr),
+  stand: r.stand && typeof r.stand === "object" ? r.stand : {},
+  bestaetigtAm: stamp(r.bestaetigt_am),
+});
+
+export const toPersonalProtokoll = (r: Row, names: Map<string, string> = new Map()): PersonalProtokollEintrag => ({
+  id: String(r.id),
+  at: stamp(r.at),
+  actor: r.actor ? names.get(r.actor) ?? "Unbekannt" : "System",
+  userId: r.user_id,
+  bereich: r.bereich,
+  aktion: r.aktion,
+  ref: r.ref ?? null,
+  alt: r.alt && typeof r.alt === "object" ? r.alt : null,
+  neu: r.neu && typeof r.neu === "object" ? r.neu : null,
+});
 
 /** Entwurf aus der Datenbank. `fields` und `form` sind JSON, das die App selbst geschrieben hat. */
 export const toDraftFile = (r: Row): DraftFileRecord => ({

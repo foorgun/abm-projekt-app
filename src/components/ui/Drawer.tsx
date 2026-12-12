@@ -3,7 +3,8 @@ import { X } from "lucide-react";
 import { IconButton } from "./Button";
 
 /** Seitenpanel von rechts (Details zu einer Zeile). Escape und Klick daneben schließen; Fokus kehrt zurück. */
-export function Drawer({ title, onClose, children, footer }: { title: ReactNode; onClose: () => void; children: ReactNode; footer?: ReactNode }) {
+/** `wide`: breiter (z. B. Personendetails mit Tabellen). `onClose` bitte stabil übergeben (useCallback), sonst springt der Fokus. */
+export function Drawer({ title, onClose, children, footer, wide }: { title: ReactNode; onClose: () => void; children: ReactNode; footer?: ReactNode; wide?: boolean }) {
   const id = useId();
   const ref = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -18,7 +19,7 @@ export function Drawer({ title, onClose, children, footer }: { title: ReactNode;
   }, [onClose]);
   return (
     <div className="drawer-overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <aside className="drawer" role="dialog" aria-modal="true" aria-labelledby={id} tabIndex={-1} ref={ref}>
+      <aside className={wide ? "drawer drawer-wide" : "drawer"} role="dialog" aria-modal="true" aria-labelledby={id} tabIndex={-1} ref={ref}>
         <header className="drawer-head">
           <h2 id={id}>{title}</h2>
           <IconButton label="Schließen" size="sm" onClick={onClose}>
