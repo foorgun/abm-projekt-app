@@ -1798,6 +1798,47 @@ select test.expect('0034: ohne Rolle nichts sichtbar',
 select test.throws('0034: ohne Rolle kein Überstundenabbau', $$insert into public.abwesenheiten (user_id, art, von, bis) values (auth.uid(), 'ueberstunden', '2026-06-01', '2026-06-01')$$);
 rollback;
 
+-- 0035: Konten ohne Urlaubskonto ---------------------------------------------------------------------------------
+begin;
+set local role authenticated;
+select test.expect('0035: Standard: jedes Konto hat ein Urlaubskonto', (select count(*) from public.user_roles where not urlaubskonto), 0);
+
+-- Mitarbeiterin: kann den Schalter weder bei sich noch bei anderen umlegen, auch keine anderen Spalten
+select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-0000000000a2', true);
+select test.expect('0035: Mitarbeiterin nimmt sich nicht selbst heraus',
+  test.affected($$update public.user_roles set urlaubskonto = false where user_id = auth.uid()$$), 0);
+select test.expect('0035: Mitarbeiterin nimmt niemand anderen heraus',
+  test.affected($$update public.user_roles set urlaubskonto = false where user_id = '00000000-0000-4000-8000-0000000000a1'$$), 0);
+select test.throws('0035: Rolle bleibt gesperrt (nur das Spaltenrecht urlaubskonto)', $$update public.user_roles set role = 'admin' where user_id = auth.uid()$$);
+select test.throws('0035: Name bleibt gesperrt', $$update public.user_roles set full_name = 'x' where user_id = auth.uid()$$);
+
+-- Freiberufler und anon: nichts
+select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-0000000000a3', true);
+select test.expect('0035: Freiberufler ändert nichts',
+  test.affected($$update public.user_roles set urlaubskonto = false where user_id = auth.uid()$$), 0);
+
+-- Admin: nimmt sich selbst heraus und wieder auf; beides steht im Protokoll
+select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-0000000000a1', true);
+select test.throws('0035: Admin ändert die Rolle weiterhin nicht über die App', $$update public.user_roles set role = 'mitarbeiter' where user_id = '00000000-0000-4000-8000-0000000000a2'$$);
+select test.expect('0035: Admin nimmt sich aus dem Urlaubsbereich',
+  test.affected($$update public.user_roles set urlaubskonto = false where user_id = auth.uid()$$), 1);
+select test.expect('0035: dasselbe noch einmal schreibt kein zweites Protokoll',
+  test.affected($$update public.user_roles set urlaubskonto = false where user_id = auth.uid()$$), 1);
+select test.expect('0035: Protokoll hält die Änderung fest (alt true, neu false)',
+  (select count(*) from public.personal_protokoll where user_id = auth.uid() and bereich = 'konto' and actor = auth.uid()
+     and alt->>'urlaubskonto' = 'true' and neu->>'urlaubskonto' = 'false'), 1);
+select test.expect('0035: Admin nimmt eine Mitarbeiterin heraus',
+  test.affected($$update public.user_roles set urlaubskonto = false where user_id = '00000000-0000-4000-8000-0000000000a2'$$), 1);
+select test.expect('0035: und wieder auf',
+  test.affected($$update public.user_roles set urlaubskonto = true where user_id = '00000000-0000-4000-8000-0000000000a2'$$), 1);
+select test.expect('0035: Protokoll: zwei Einträge für die Mitarbeiterin',
+  (select count(*) from public.personal_protokoll where user_id = '00000000-0000-4000-8000-0000000000a2' and bereich = 'konto'), 2);
+
+-- Mitarbeiterin sieht das Protokoll weiterhin nicht
+select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-0000000000a2', true);
+select test.expect('0035: Mitarbeiterin sieht kein Protokoll', (select count(*) from public.personal_protokoll), 0);
+rollback;
+
 -- Seed-Plausibilität -----------------------------------------------------------
 select test.expect('Seed: 18 Projektschritte definiert (5 aus Excel + 7 aus 0002 + 6 aus 0021)', (select count(*) from public.step_definitions where stage <> 'Anfrage'), 18);
 select test.expect('0027: drei Schritte der Anfrage, vor allen Projektschritten',

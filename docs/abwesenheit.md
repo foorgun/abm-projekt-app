@@ -105,6 +105,10 @@ Grundlage sind die Vorgaben aus der Übergabe "Urlaub und Krankheit 2026" (Stand
   Berechtigte weitergeben.
 - **Protokoll:** Jede Änderung landet per Trigger in `personal_protokoll` (nur Admins lesen, niemand schreibt oder löscht
   von Hand). `aufraeumen:pruefdaten` entfernt mit den Testanträgen auch deren Protokolleinträge.
+- **Ohne Urlaubskonto (Migration 0035):** Konten ohne Anstellung (z. B. ein externer Admin) nimmt ein Admin unter
+  Team › Person › "Kein Urlaubskonto führen" heraus (`user_roles.urlaubskonto = false`). Sie fehlen dann in
+  Jahresübersicht, Kalender und Export und haben keinen Reiter "Mein Urlaub"; Genehmigen und alle anderen Rechte
+  bleiben. Wiederaufnahme unter der Jahresübersicht. Beides steht im Personalprotokoll (Bereich "konto").
 
 ## Termine diese Woche (Dashboard)
 

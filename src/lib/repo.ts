@@ -386,6 +386,8 @@ export interface Repo {
   setUrlaubsAnspruch(userId: string, jahr: number, werte: { tage: number; uebertrag: number; uebernommenUrlaub?: number; uebernommenKrank?: number; notiz?: string | null }): Promise<void>;
   /** Nur Admins: Arbeitszeitmodell ab einem Datum anlegen oder (gleiches Datum) ändern. Rechnet betroffene Einträge neu. */
   setArbeitszeitModell(input: { userId: string; gueltigAb: string; arbeitstage: number[]; wochenstunden: number | null; urlaubVertrag: number; notiz?: string | null }): Promise<void>;
+  /** Nur Admins: eine Person in den Urlaubsbereich aufnehmen oder herausnehmen (Migration 0035). Rechte ändern sich nicht. */
+  setUrlaubskonto(userId: string, aktiv: boolean): Promise<void>;
   /** Die eigene Jahresübersicht bestätigen (die Zahlen werden mitgespeichert). */
   bestaetigeJahr(jahr: number, stand: FreigabeStand): Promise<void>;
   /** Nur Admins: Personalprotokoll, neueste zuerst, wahlweise für eine Person. */

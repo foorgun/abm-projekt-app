@@ -674,6 +674,18 @@ export function createDemoRepo(today: string = todayIso(), opts: { delayMs?: num
       return done(undefined);
     },
 
+    async setUrlaubskonto(userId, aktiv) {
+      requireMe();
+      if (user.role !== "admin") throw new PermissionError();
+      const m = db.mitarbeiter.find((x) => x.id === userId);
+      if (!m) throw new Error("Person nicht gefunden");
+      const alt = m.urlaubskonto !== false;
+      if (alt === aktiv) return done(undefined);
+      logPersonal(userId, "konto", null, { urlaubskonto: alt }, { urlaubskonto: aktiv });
+      m.urlaubskonto = aktiv;
+      return done(undefined);
+    },
+
     async bestaetigeJahr(jahr, stand) {
       const me = requireMe();
       db.urlaubFreigaben ??= [];
