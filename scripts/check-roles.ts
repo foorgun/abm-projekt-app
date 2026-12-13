@@ -510,8 +510,13 @@ for (const k of mitPasswort) {
 // ---- Urlaub: Vier-Augen-Prinzip mit echten Testanträgen (2099). Niemand genehmigt den eigenen Antrag; ein Admin
 // entscheidet den Antrag einer anderen Person. Die Testanträge enden als "zurückgezogen" oder "abgelehnt".
 {
-  const ma = mitPasswort.find((k) => k.rolle === "mitarbeiter");
-  const m = ma ? await signIn(ma) : null;
+  // das erste Mitarbeiter-Konto, mit dem die Anmeldung klappt (Startpasswörter gelten nach dem Pflichtwechsel nicht mehr)
+  let ma: Konto | undefined;
+  let m: Awaited<ReturnType<typeof signIn>> = null;
+  for (const k of mitPasswort.filter((x) => x.rolle === "mitarbeiter")) {
+    m = await signIn(k);
+    if (m) { ma = k; break; }
+  }
   const a = `${adminKonto.email} (admin)`;
   type Row = { id: string; status: string; werktage: number | null };
   const create = async (sb: SupabaseClient, uid: string) => sb.from("abwesenheiten").insert({ user_id: uid, art: "urlaub", von: TEST_VON, bis: TEST_BIS, notiz: TEST_NOTIZ }).select("id, status, werktage").single();
@@ -532,7 +537,7 @@ for (const k of mitPasswort) {
   }
 
   // Mitarbeiter: eigener Antrag, Selbst-Genehmigung verboten; der Admin entscheidet ihn
-  if (!ma || !m) rows.push(["Mitarbeiter", "Urlaub: Selbst-Genehmigung und Entscheidung durch Admin", "–", "übersprungen: kein Mitarbeiter-Konto mit Passwort", "–"]);
+  if (!ma || !m) rows.push(["Mitarbeiter", "Urlaub: Selbst-Genehmigung und Entscheidung durch Admin", "–", "übersprungen: kein Mitarbeiter-Konto, mit dem die Anmeldung klappt", "–"]);
   else {
     const who = `${ma.email} (mitarbeiter)`;
     const req = await create(m.sb, m.id);
