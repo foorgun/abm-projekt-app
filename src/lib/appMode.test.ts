@@ -41,11 +41,11 @@ describe("Menü", () => {
     expect(labels("freiberufler", false).meta).toEqual(["Einstellungen", "Hilfe"]);
   });
 
-  it("Pilot, jede Rolle: Projekte, Einstellungen (Darstellung), Hilfe; Admins zusätzlich das Aktivitätsprotokoll", () => {
+  it("Pilot, jede Rolle: Projekte, Einstellungen (Darstellung), Hilfe; Admins zusätzlich Abwesenheit und Aktivitätsprotokoll", () => {
     for (const role of ["mitarbeiter", "freiberufler"] as const) {
       expect(labels(role, true), role).toEqual({ groups: ["Projekte"], meta: ["Einstellungen", "Hilfe"] });
     }
-    expect(labels("admin", true)).toEqual({ groups: ["Projekte", "Aktivitätsprotokoll"], meta: ["Einstellungen", "Hilfe"] });
+    expect(labels("admin", true)).toEqual({ groups: ["Projekte", "Abwesenheit", "Aktivitätsprotokoll"], meta: ["Einstellungen", "Hilfe"] });
   });
 
   it("Aktivitätsprotokoll: nur Admins sehen den Menüpunkt, auch außerhalb des Pilots", () => {
@@ -78,7 +78,6 @@ describe("Umleitungen im Pilot", () => {
     "/dokumente",
     "/rechnungen",
     "/auswertungen",
-    "/abwesenheit",
     "/agent",
     "/agent/pruefung",
     "/agent/postfaecher",
@@ -103,6 +102,12 @@ describe("Umleitungen im Pilot", () => {
       for (const path of [...hidden, "/projekte", "/einstellungen"]) expect(pilotRedirect(path, role, false), path).toBeNull();
     });
   }
+
+  it("Abwesenheit im Pilot vorerst nur für Admins", () => {
+    expect(pilotRedirect("/abwesenheit", "admin", true)).toBeNull();
+    expect(pilotRedirect("/abwesenheit", "mitarbeiter", true)).toBe(PILOT_HOME);
+    expect(pilotRedirect("/abwesenheit", "freiberufler", true)).toBe(PILOT_HOME);
+  });
 
   it("Aktivitätsprotokoll im Pilot nur für Admins", () => {
     expect(pilotRedirect("/protokoll", "admin", true)).toBeNull();
