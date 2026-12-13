@@ -21,11 +21,15 @@ describe("Abwesenheit im Repo: Sichtbarkeit wie RLS", () => {
     expect(m.meId).toBe(DEMO_ME.mitarbeiter);
     expect(m.abwesenheiten.length).toBeGreaterThan(0);
     expect(m.abwesenheiten.every((x) => x.userId === m.meId)).toBe(true);
-    expect(m.abwesenheiten.some((x) => x.art === "krank")).toBe(false); // die Krankmeldung gehört einem Kollegen
+    expect(m.abwesenheiten.some((x) => x.art === "krank" && x.bis === null)).toBe(false); // die offene Krankmeldung gehört einem Kollegen
     expect(m.urlaubsAnspruch.every((x) => x.userId === m.meId)).toBe(true);
+    // Arbeitszeitmodelle und Bestätigungen: auch nur die eigenen (Migration 0034)
+    expect(a.arbeitszeitModelle!.some((x) => x.userId !== DEMO_ME.mitarbeiter)).toBe(true);
+    expect(m.arbeitszeitModelle!.every((x) => x.userId === m.meId)).toBe(true);
+    expect(m.urlaubFreigaben!.every((x) => x.userId === m.meId)).toBe(true);
     expect(m.mitarbeiter.map((x) => x.id)).toEqual([m.meId]);
     const f = await r.load(freelancer);
-    expect(f).toMatchObject({ meId: null, abwesenheiten: [], urlaubsAnspruch: [], mitarbeiter: [] });
+    expect(f).toMatchObject({ meId: null, abwesenheiten: [], urlaubsAnspruch: [], mitarbeiter: [], arbeitszeitModelle: [], urlaubFreigaben: [] });
   });
 
   it("Freiberufler können nichts beantragen, melden, entscheiden oder im Kalender sehen", async () => {
@@ -45,9 +49,10 @@ describe("Urlaub beantragen, zurückziehen, entscheiden", () => {
     const me = before.meId!;
     const rest = urlaubsStand(me, 2026, before.abwesenheiten, before.urlaubsAnspruch).rest;
     const row = await r.requestUrlaub({ von: "2026-12-21", bis: "2026-12-25", notiz: "  Weihnachten " });
-    expect(row).toMatchObject({ userId: me, art: "urlaub", status: "offen", werktage: 4, notiz: "Weihnachten", entscheidungVon: null });
+    // 21.–23.12. ganz, Heiligabend halb, 25.12. Feiertag
+    expect(row).toMatchObject({ userId: me, art: "urlaub", status: "offen", werktage: 3.5, notiz: "Weihnachten", entscheidungVon: null });
     const after = await r.load(staff);
-    expect(urlaubsStand(me, 2026, after.abwesenheiten, after.urlaubsAnspruch).rest).toBe(rest - 4);
+    expect(urlaubsStand(me, 2026, after.abwesenheiten, after.urlaubsAnspruch).rest).toBe(rest - 3.5);
   });
 
   it("lehnt Überschneidungen, Ende vor Beginn und Zeiträume ohne Werktag ab", async () => {
@@ -56,7 +61,7 @@ describe("Urlaub beantragen, zurückziehen, entscheiden", () => {
     const own = d.abwesenheiten.find((a) => a.status === "offen")!;
     await expect(r.requestUrlaub({ von: own.von, bis: own.von })).rejects.toThrow(/überschneidet/);
     await expect(r.requestUrlaub({ von: "2026-12-10", bis: "2026-12-09" })).rejects.toThrow(/Ende liegt vor/);
-    await expect(r.requestUrlaub({ von: "2026-12-12", bis: "2026-12-13" })).rejects.toThrow(/kein Werktag/);
+    await expect(r.requestUrlaub({ von: "2026-12-12", bis: "2026-12-13" })).rejects.toThrow(/kein Arbeitstag/);
   });
 
   it("offene eigene Anträge lassen sich zurückziehen, entschiedene nicht", async () => {
@@ -167,5 +172,124 @@ describe("Kalender", () => {
     const ok = d.abwesenheiten.filter((a) => a.status === "genehmigt" && a.von <= "2026-12-31" && (a.bis ?? TODAY) >= "2026-10-01");
     expect(rows).toHaveLength(ok.length);
     expect(await r.kalenderAbwesenheiten("2030-01-01", "2030-01-31")).toEqual([]);
+  });
+});
+
+describe("Personalverwaltung (Migration 0034)", () => {
+  const kollegin = DEMO_ME.mitarbeiter!;
+
+  it("Überstundenabbau: offener Antrag mit Stunden, zählt nicht gegen den Urlaub, ein Admin genehmigt", async () => {
+    const r = repo();
+    const before = await r.load(staff);
+    const rest = urlaubsStand(kollegin, 2026, before.abwesenheiten, before.urlaubsAnspruch).rest;
+    const row = await r.requestUrlaub({ art: "ueberstunden", von: "2026-12-21", bis: "2026-12-23", stunden: 24 });
+    expect(row).toMatchObject({ art: "ueberstunden", status: "offen", werktage: 3, stunden: 24 });
+    await expect(r.requestUrlaub({ art: "urlaub", von: "2026-12-28", bis: "2026-12-28", stunden: 8 })).rejects.toThrow(/Stunden nur/);
+    const after = await r.load(staff);
+    expect(urlaubsStand(kollegin, 2026, after.abwesenheiten, after.urlaubsAnspruch).rest).toBe(rest);
+    await r.load(admin);
+    await r.decideUrlaub(row.id, "genehmigt");
+    const d = await r.load(admin);
+    expect(d.abwesenheiten.find((a) => a.id === row.id)?.status).toBe("genehmigt");
+  });
+
+  it("halber Urlaubstag nur für einen einzelnen Tag", async () => {
+    const r = repo();
+    await r.load(staff);
+    expect((await r.requestUrlaub({ von: "2026-12-28", bis: "2026-12-28", halberTag: true })).werktage).toBe(0.5);
+    await expect(r.requestUrlaub({ von: "2026-12-29", bis: "2026-12-30", halberTag: true })).rejects.toThrow(/halber Tag/);
+  });
+
+  it("nur Admins tragen nach, nie für sich selbst; Nachträge sind sofort genehmigt", async () => {
+    const r = repo();
+    await r.load(staff);
+    await expect(r.nachtragen({ userId: "u-ma2", art: "urlaub", von: "2026-02-02", bis: "2026-02-06" })).rejects.toBeInstanceOf(PermissionError);
+    await r.load(admin);
+    await expect(r.nachtragen({ userId: DEMO_ME.admin!, art: "urlaub", von: "2026-02-02", bis: "2026-02-06" })).rejects.toThrow(/anderer Admin/);
+    const u = await r.nachtragen({ userId: kollegin, art: "urlaub", von: "2026-02-02", bis: "2026-02-06", notiz: "aus der bisherigen Liste" });
+    expect(u).toMatchObject({ status: "genehmigt", werktage: 5, erfasstVon: "Mehmet Cetin", entscheidungVon: "Mehmet Cetin" });
+    const k = await r.nachtragen({ userId: kollegin, art: "krank", von: "2026-07-15", bis: "2026-07-15", gemeldetAm: "2026-07-15", notiz: "Grippe" });
+    expect(k).toMatchObject({ status: "genehmigt", notiz: null, gemeldetAm: "2026-07-15", entscheidungVon: null });
+    // Teilzeit (Mo–Do): eine ganze Woche kostet 4 Tage
+    expect((await r.nachtragen({ userId: "u-ma2", art: "urlaub", von: "2026-03-02", bis: "2026-03-06" })).werktage).toBe(4);
+  });
+
+  it("Storno: nur Admins, nur Genehmigtes, nie Eigenes; der Zeitraum ist danach wieder frei", async () => {
+    const r = repo();
+    const d = await r.load(admin);
+    const fremd = d.abwesenheiten.find((a) => a.userId === kollegin && a.status === "genehmigt" && a.art === "urlaub")!;
+    const offen = d.abwesenheiten.find((a) => a.userId === kollegin && a.status === "offen")!;
+    const eigen = d.abwesenheiten.find((a) => a.userId === DEMO_ME.admin && a.status === "genehmigt")!;
+    await expect(r.stornieren(offen.id, null)).rejects.toThrow(/Nur genehmigte/);
+    await expect(r.stornieren(eigen.id, null)).rejects.toThrow(/anderer Admin/);
+    await r.stornieren(fremd.id, " falsches Datum ");
+    const after = await r.load(admin);
+    expect(after.abwesenheiten.find((a) => a.id === fremd.id)).toMatchObject({ status: "storniert", stornoGrund: "falsches Datum", storniertVon: "Mehmet Cetin" });
+    await expect(r.nachtragen({ userId: kollegin, art: "urlaub", von: fremd.von, bis: fremd.bis })).resolves.toMatchObject({ status: "genehmigt" });
+    await r.load(staff);
+    await expect(r.stornieren(fremd.id, null)).rejects.toBeInstanceOf(PermissionError);
+  });
+
+  it("Meldestatus der Krankmeldung setzen nur Admins", async () => {
+    const r = repo();
+    const d = await r.load(admin);
+    const krank = d.abwesenheiten.find((a) => a.art === "krank" && !a.gemeldetAm)!;
+    await r.setKrankGemeldet(krank.id, TODAY);
+    expect((await r.load(admin)).abwesenheiten.find((a) => a.id === krank.id)).toMatchObject({ gemeldetAm: TODAY, gemeldetVon: "Mehmet Cetin" });
+    const urlaub = d.abwesenheiten.find((a) => a.art === "urlaub")!;
+    await expect(r.setKrankGemeldet(urlaub.id, TODAY)).rejects.toThrow(/nur bei Krankmeldungen/);
+    await r.load(staff);
+    await expect(r.setKrankGemeldet(krank.id, null)).rejects.toBeInstanceOf(PermissionError);
+  });
+
+  it("Arbeitszeitmodell: nur Admins; rechnet betroffene Einträge neu", async () => {
+    const r = repo();
+    const d = await r.load(admin);
+    const zukunft = d.abwesenheiten.find((a) => a.userId === kollegin && a.status === "offen" && a.art === "urlaub")!;
+    expect(zukunft.werktage).toBe(5);
+    await r.setArbeitszeitModell({ userId: kollegin, gueltigAb: "2026-10-01", arbeitstage: [4, 1, 2, 3], wochenstunden: 30, urlaubVertrag: 30 });
+    const after = await r.load(admin);
+    expect(after.abwesenheiten.find((a) => a.id === zukunft.id)?.werktage).toBe(4);
+    expect(after.arbeitszeitModelle!.find((m) => m.userId === kollegin && m.gueltigAb === "2026-10-01")?.arbeitstage).toEqual([1, 2, 3, 4]);
+    await expect(r.setArbeitszeitModell({ userId: kollegin, gueltigAb: "2026-10-01", arbeitstage: [], wochenstunden: null, urlaubVertrag: 30 })).rejects.toThrow(/Arbeitstag/);
+    await r.load(staff);
+    await expect(r.setArbeitszeitModell({ userId: kollegin, gueltigAb: "2027-01-01", arbeitstage: [1, 2, 3, 4, 5], wochenstunden: null, urlaubVertrag: 30 })).rejects.toBeInstanceOf(PermissionError);
+  });
+
+  it("Konto mit Übernahme aus der bisherigen Liste; Mitarbeiter sieht nur das eigene", async () => {
+    const r = repo();
+    await r.load(admin);
+    await r.setUrlaubsAnspruch(kollegin, 2026, { tage: 30, uebertrag: 3, uebernommenUrlaub: 20, uebernommenKrank: 2, notiz: "Stand 11.12." });
+    await expect(r.setUrlaubsAnspruch(kollegin, 2026, { tage: 30, uebertrag: 0, uebernommenUrlaub: -1 })).rejects.toThrow(/zwischen 0 und 366/);
+    const m = await r.load(staff);
+    expect(m.urlaubsAnspruch.find((a) => a.jahr === 2026)).toMatchObject({ uebernommenUrlaub: 20, uebernommenKrank: 2, notiz: "Stand 11.12." });
+    expect(m.urlaubsAnspruch.every((a) => a.userId === kollegin)).toBe(true);
+  });
+
+  it("Bestätigung: jede Person für sich; Protokoll nur für Admins und vollständig", async () => {
+    const r = repo();
+    await r.load(staff);
+    await r.bestaetigeJahr(2026, { anspruch: 30, uebertrag: 2, genommen: 10, geplant: 0, beantragt: 5, saldo: 22, krank: 2, ueberstunden: 0 });
+    const m = await r.load(staff);
+    expect(m.urlaubFreigaben).toHaveLength(1);
+    await expect(r.personalProtokoll()).rejects.toBeInstanceOf(PermissionError);
+    await r.load(admin);
+    const log = await r.personalProtokoll(kollegin);
+    expect(log.map((e) => e.bereich)).toContain("freigabe");
+    expect(log.every((e) => e.userId === kollegin)).toBe(true);
+    const f = await r.load(freelancer);
+    expect(f.urlaubFreigaben).toEqual([]);
+    await expect(r.bestaetigeJahr(2026, { anspruch: 0, uebertrag: 0, genommen: 0, geplant: 0, beantragt: 0, saldo: 0, krank: 0, ueberstunden: 0 })).rejects.toBeInstanceOf(PermissionError);
+  });
+
+  it("Kalender: Überstundenabbau sehen andere nur als 'abwesend'", async () => {
+    const r = repo();
+    await r.load(admin);
+    const admins = await r.kalenderAbwesenheiten("2026-09-01", "2026-09-30");
+    expect(admins.some((e) => e.art === "ueberstunden")).toBe(true);
+    await r.load(staff);
+    const staffs = await r.kalenderAbwesenheiten("2026-09-01", "2026-09-30");
+    expect(staffs.length).toBe(admins.length);
+    expect(staffs.every((e) => e.art === null)).toBe(true);
   });
 });

@@ -1,6 +1,7 @@
 # Urlaub und Krankheit ("Abwesenheit")
 
-Seite `/abwesenheit` (Menüpunkt "Abwesenheit"), Migration `0012_abwesenheit.sql`.
+Seite `/abwesenheit` (Menüpunkt "Abwesenheit"), Migrationen `0012_abwesenheit.sql` und `0034_personal_urlaub.sql`
+(Personalverwaltung, siehe unten).
 
 ## Welche Daten
 
@@ -8,7 +9,11 @@ Seite `/abwesenheit` (Menüpunkt "Abwesenheit"), Migration `0012_abwesenheit.sql
 |---|---|---|
 | Urlaubsanspruch | `urlaubs_anspruch` | je Person und Jahr: Tage (Standard 30) und Übertrag aus dem Vorjahr |
 | Urlaubsanträge | `abwesenheiten` (art `urlaub`) | Zeitraum, Werktage, Status (offen, genehmigt, abgelehnt, zurückgezogen), optionale Notiz, wer wann entschieden hat, optionale Begründung einer Ablehnung |
-| Krankmeldungen | `abwesenheiten` (art `krank`) | erster und letzter Krankheitstag (das Ende darf offen sein), sonst nichts |
+| Krankmeldungen | `abwesenheiten` (art `krank`) | erster und letzter Krankheitstag (das Ende darf offen sein), Meldestatus an die Lohnbuchhaltung (Datum, wer), sonst nichts |
+| Überstundenabbau | `abwesenheiten` (art `ueberstunden`, 0034) | wie ein Urlaubsantrag, optional Stunden; zählt nicht gegen das Urlaubskonto |
+| Arbeitszeitmodell | `arbeitszeit_modelle` (0034) | je Person ab einem Datum: Arbeitstage (z. B. Mo–Do, Di–Sa), Wochenstunden, Vertragsurlaub |
+| Bestätigung | `urlaub_freigaben` (0034) | die Person bestätigt ihre Jahresübersicht; die Zahlen werden mitgespeichert |
+| Protokoll | `personal_protokoll` (0034) | jede Änderung an den Tabellen oben, mit Person, Zeitpunkt, alt und neu |
 
 **Krankmeldungen enthalten keine Diagnose und keinen Freitext.** Dafür gibt es kein Eingabefeld, die Schnittstelle
 nimmt keinen Text an, und die Datenbank lehnt eine Krankmeldung mit Notiz ab (Constraint `abwesenheiten_krank_schlicht`).
@@ -18,11 +23,16 @@ Auch Urlaubsnotizen sind für Organisatorisches gedacht (z. B. "Vertretung abges
 
 ## Wer sieht was
 
-| Rolle | Eigene Zeilen | Zeilen anderer | Kalender | Anspruch pflegen | Anträge entscheiden |
-|---|---|---|---|---|---|
-| Admin | ja | ja, auch Krankmeldungen | mit Grund (Urlaub oder krank) | ja | ja, aber nie den eigenen |
-| Mitarbeiter | ja | nein | nur "abwesend", ohne Grund | nein | nein |
-| Freiberufler | kein Zugriff | nein | nein | nein | nein |
+| Rolle | Eigene Zeilen | Zeilen anderer | Kalender | Anspruch, Modell, Nachtrag, Storno | Anträge entscheiden | Protokoll |
+|---|---|---|---|---|---|---|
+| Admin | ja | ja, auch Krankmeldungen | mit Grund (Urlaub, Überstundenabbau, krank) | ja, aber nie für sich selbst | ja, aber nie den eigenen | ja |
+| Mitarbeiter | ja | nein | nur "abwesend", ohne Grund | nein | nein | nein |
+| Freiberufler | kein Zugriff | nein | nein | nein | nein | nein |
+
+**Wichtigste Regel (Wunsch von ABM, 12.12.2026): Niemand außer den Admins sieht, wie viele Urlaubstage andere haben.**
+Mitarbeiter bekommen von der Datenbank nur ihre eigenen Zeilen (Anspruch, Einträge, Arbeitszeitmodell, Bestätigungen).
+Den gemeinsamen Kalender sehen alle, aber nur als "wer ist wann abwesend", ohne Grund und ohne Tage. Da Urlaub,
+Überstundenabbau und Krankheit dort gleich aussehen, lässt sich auch durch Zählen kein Urlaubsstand ableiten.
 
 - Durchgesetzt wird das in der Datenbank (Zeilenregeln, Spaltenrechte, ein Trigger), nicht nur in der Oberfläche.
 - **Vier-Augen-Prinzip:** Ein Admin kann den eigenen Urlaubsantrag nicht genehmigen oder ablehnen. Das muss ein anderer
@@ -41,7 +51,7 @@ Auch Urlaubsnotizen sind für Organisatorisches gedacht (z. B. "Vertretung abges
   Deshalb sehen sie nur die betroffene Person und die Admins, und der Kalender zeigt anderen nur "abwesend".
 - Die Daten liegen in der Supabase-Datenbank (Frankfurt). Für den Echtbetrieb gilt dieselbe Voraussetzung wie für die
   übrigen Personendaten: Auftragsverarbeitungsvertrag mit Supabase (siehe `docs/offene-fragen.md`).
-- Die Sicherung (`npm run export:backup`) enthält beide Tabellen. Wer die Sicherung aufbewahrt, bewahrt damit auch
+- Die Sicherung (`npm run export:backup`) enthält alle diese Tabellen. Wer die Sicherung aufbewahrt, bewahrt damit auch
   Krankmeldungen auf.
 - **Löschfrist (offen):** Vorschlag: Abwesenheitsdaten drei Jahre nach Ende des Kalenderjahres löschen (Verjährung von
   Urlaubsansprüchen). Das ist noch nicht entschieden und nicht eingebaut; es gibt derzeit kein automatisches Löschen.
@@ -59,6 +69,42 @@ Auch Urlaubsnotizen sind für Organisatorisches gedacht (z. B. "Vertretung abges
    Achtung: Solange sie geladen sind, zählen sie im Urlaubsstand dieser Konten mit.
 4. `npm run check:roles` prüft die Rechte. Dabei entstehen Testanträge für den 2. und 3. März 2099, die am Ende
    zurückgezogen bzw. abgelehnt sind. Sie bleiben als Zeilen stehen (gelöscht wird nie), zählen aber in keinem Jahr.
+
+## Personalverwaltung (Migration 0034, 12.12.2026)
+
+Grundlage sind die Vorgaben aus der Übergabe "Urlaub und Krankheit 2026" (Stand 11.12.2026, nicht im Repo).
+
+- **Arbeitszeitmodell mit Gültigkeitsdatum.** Ohne Modell gilt Montag bis Freitag und 30 Tage. Ändert ein Admin ein
+  Modell, rechnet die Datenbank die Tage aller betroffenen Einträge ab dem Gültigkeitsdatum neu (und protokolliert es).
+- **Urlaubstage nach Arbeitstagen.** Gezählt werden nur die Arbeitstage der Person; arbeitsfreie Tage und Feiertage in
+  Baden-Württemberg nicht. Beispiel: eine ganze Woche kostet bei einer 4-Tage-Woche 4 Tage, bei Di–Sa zählt der Samstag.
+- **Anspruch:** Vertragsurlaub × Arbeitstage / 5 (30 bei 4 Tagen → 24), bei einem Wechsel im Jahr anteilig. Die App zeigt
+  das als Vorschlag; gebucht wird, was ein Admin im Konto einträgt.
+- **24.12. und 31.12. zählen 0,5 Tage**, wenn sie Arbeitstage sind (Konstante `HALBE_TAGE` und Datenbankfunktion
+  `urlaubstag_wert`, beide gleich ändern). Halbe Urlaubstage gibt es für einzelne Tage. Bestehende Anträge wurden mit
+  der Migration nach dieser Regel neu gerechnet.
+- **Übertrag getrennt.** Der Resturlaub aus dem Vorjahr steht im Konto für sich und wird zuerst verbraucht; die Übersicht
+  zeigt, wie viel davon schon verplant ist (z. B. Januarurlaub aus dem Rest). Eine Notiz im Konto dokumentiert die
+  Übertragung und ist für die Person sichtbar. Ein Verfallsdatum (z. B. 31.03.) ist nicht eingebaut.
+- **Getrennt angezeigt:** genommen (genehmigt, bis heute, plus Übernahme), geplant (genehmigt, nach heute), beantragt
+  (offen) und Saldo (Anspruch + Übertrag − genommen − geplant). Ein negativer Saldo bleibt stehen und wird nicht
+  automatisch vom nächsten Jahr abgezogen.
+- **Überstundenabbau** ist eine eigene Art mit Genehmigung wie Urlaub, in Tagen und optional Stunden. Er zählt nicht gegen
+  das Urlaubskonto.
+- **Krankmeldungen:** Datum und Meldestatus an die Lohnbuchhaltung. Den Meldestatus setzt nur ein Admin
+  (Reiter "Genehmigen", Liste der noch nicht gemeldeten). Krankheitstage zählen ganze Arbeitstage.
+- **Korrekturen:** Ein Admin trägt für andere nach (sofort genehmigt, "nachgetragen von …") und storniert genehmigte
+  Einträge mit Grund. Stornierte Einträge bleiben sichtbar und zählen nicht mehr. Für sich selbst kann ein Admin weder
+  nachtragen noch stornieren (Vier-Augen-Prinzip).
+- **Bestätigung durch die Person:** "Übersicht bestätigen" speichert die Zahlen mit Zeitpunkt. Ändert sich danach etwas,
+  sehen Person und Admins "geändert".
+- **Datenübernahme:** Tage aus der bisherigen Liste ohne Einzeldaten trägt ein Admin im Konto unter "Urlaub aus
+  bisheriger Liste" und "Krankheitstage aus bisheriger Liste" ein. Was danach einzeln nachgetragen wird, muss dort
+  abgezogen werden, sonst zählt es doppelt.
+- **Export:** Reiter "Team" › "Export (CSV)", eine Zeile je Person (Excel, Semikolon). Enthält Krankheitstage: nur an
+  Berechtigte weitergeben.
+- **Protokoll:** Jede Änderung landet per Trigger in `personal_protokoll` (nur Admins lesen, niemand schreibt oder löscht
+  von Hand). `aufraeumen:pruefdaten` entfernt mit den Testanträgen auch deren Protokolleinträge.
 
 ## Termine diese Woche (Dashboard)
 

@@ -100,19 +100,22 @@ describe("Urlaubsstand und Resttage", () => {
 
   it("rechnet Anspruch plus Übertrag minus genommen minus beantragt", () => {
     const rows = [a({}), a({ von: "2026-10-26", bis: "2026-10-30", status: "offen" }), a({ status: "abgelehnt", von: "2026-06-01", bis: "2026-06-05" }), a({ status: "zurueckgezogen", von: "2026-07-01", bis: "2026-07-03" })];
-    expect(urlaubsStand("u1", 2026, rows, anspruch)).toEqual({ jahr: 2026, anspruch: 28, uebertrag: 3, genommen: 5, beantragt: 5, rest: 21 });
+    expect(urlaubsStand("u1", 2026, rows, anspruch)).toMatchObject({ jahr: 2026, anspruch: 28, uebertrag: 3, genommen: 5, geplant: 0, beantragt: 5, saldo: 26, rest: 21 });
   });
 
   it("nimmt 30 Tage an, wenn nichts eingetragen ist", () => {
     expect(STANDARD_ANSPRUCH).toBe(30);
-    expect(urlaubsStand("u2", 2026, [], anspruch)).toEqual({ jahr: 2026, anspruch: 30, uebertrag: 0, genommen: 0, beantragt: 0, rest: 30 });
+    expect(urlaubsStand("u2", 2026, [], anspruch)).toMatchObject({ jahr: 2026, anspruch: 30, uebertrag: 0, genommen: 0, beantragt: 0, saldo: 30, rest: 30 });
     expect(urlaubsStand("u1", 2027, [], anspruch).rest).toBe(30);
   });
 
   it("zählt Krankheit und fremde Einträge nicht, und Urlaub über den Jahreswechsel je Jahr", () => {
     const rows = [a({ art: "krank", von: "2026-09-01", bis: "2026-09-10", werktage: null }), a({ userId: "u2" }), a({ von: "2026-12-28", bis: "2027-01-08" })];
-    expect(urlaubsStand("u1", 2026, rows, anspruch).genommen).toBe(4);
+    // 2026: 28., 29., 30. und Silvester halb; 2027: 4., 5., 7., 8. (Neujahr und Heilige Drei Könige sind Feiertage)
+    expect(urlaubsStand("u1", 2026, rows, anspruch).genommen).toBe(3.5);
     expect(urlaubsStand("u1", 2027, rows, anspruch).genommen).toBe(4);
+    // die Krankmeldung zählt getrennt: 8 Arbeitstage
+    expect(urlaubsStand("u1", 2026, rows, anspruch).krank).toBe(8);
   });
 
   it("schreibt Tage ohne unnötige Nachkommastelle", () => {
@@ -157,7 +160,7 @@ describe("Urlaubsantrag prüfen", () => {
 
   it("lehnt Ende vor Beginn, Zeiträume ohne Werktag und Überschneidungen ab", () => {
     expect(pruefeUrlaub({ userId: "u1", von: "2026-10-23", bis: "2026-10-19" }, taken, anspruch, HEUTE).fehler).toEqual(["Das Ende liegt vor dem Beginn."]);
-    expect(pruefeUrlaub({ userId: "u1", von: "2026-10-17", bis: "2026-10-18" }, taken, anspruch, HEUTE).fehler).toEqual(["Im gewählten Zeitraum liegt kein Werktag."]);
+    expect(pruefeUrlaub({ userId: "u1", von: "2026-10-17", bis: "2026-10-18" }, taken, anspruch, HEUTE).fehler).toEqual(["Im gewählten Zeitraum liegt kein Arbeitstag."]);
     expect(pruefeUrlaub({ userId: "u1", von: "2026-02-13", bis: "2026-02-16" }, taken, anspruch, HEUTE).fehler[0]).toMatch(/überschneidet/);
     expect(pruefeUrlaub({ userId: "u1", von: "", bis: "" }, taken, anspruch, HEUTE).fehler).toHaveLength(1);
   });
@@ -169,10 +172,10 @@ describe("Urlaubsantrag prüfen", () => {
   });
 
   it("rechnet über den Jahreswechsel je Jahr getrennt", () => {
-    // 2026 sind noch 5 Tage frei, der Antrag braucht 4 in 2026 und 4 in 2027: keine Warnung
-    expect(pruefeUrlaub({ userId: "u1", von: "2026-12-28", bis: "2027-01-08" }, taken, anspruch, HEUTE)).toEqual({ werktage: 8, fehler: [], warnungen: [] });
+    // 2026 sind noch 5 Tage frei, der Antrag braucht 3,5 in 2026 (Silvester halb) und 4 in 2027: keine Warnung
+    expect(pruefeUrlaub({ userId: "u1", von: "2026-12-28", bis: "2027-01-08" }, taken, anspruch, HEUTE)).toEqual({ werktage: 7.5, fehler: [], warnungen: [] });
     const full = [a({ von: "2026-01-12", bis: "2026-02-20" })]; // 30 Tage genommen
-    expect(pruefeUrlaub({ userId: "u1", von: "2026-12-28", bis: "2027-01-08" }, full, anspruch, HEUTE).warnungen).toEqual(["2026: 4 Tage beantragt, aber nur 0 Resttage."]);
+    expect(pruefeUrlaub({ userId: "u1", von: "2026-12-28", bis: "2027-01-08" }, full, anspruch, HEUTE).warnungen).toEqual(["2026: 3,5 Tage beantragt, aber nur 0 Resttage."]);
   });
 });
 

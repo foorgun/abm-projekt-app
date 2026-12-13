@@ -12,6 +12,8 @@ import type { StandortAntwort, StandortFehler } from "./planungsprotokoll/stando
 import type { LaermKarteAntwort } from "./planungsprotokoll/laermNachweis";
 import type { StandortWert,
   Abwesenheit,
+  FreigabeStand,
+  PersonalProtokollEintrag,
   Activity,
   AgentRule,
   AgentSettings,
@@ -357,19 +359,37 @@ export interface Repo {
   /** Nur Echtbetrieb: KI-Auslesung über die Edge Function extract-project. Fehlt im Demo-Modus. */
   extractProject?(request: ExtractRequest): Promise<ExtractResponse>;
 
-  // --- Urlaub und Krankheit (nur Admin und Mitarbeiter; Regeln erzwingt die Datenbank, Migration 0012) ---
-  /** Eigenen Urlaub beantragen. Status "offen"; die Werktage rechnet die Datenbank. */
-  requestUrlaub(input: { von: string; bis: string; notiz?: string | null }): Promise<Abwesenheit>;
+  // --- Urlaub und Krankheit (nur Admin und Mitarbeiter; Regeln erzwingt die Datenbank, Migrationen 0012 und 0034) ---
+  /**
+   * Eigenen Urlaub oder Überstundenabbau beantragen. Status "offen"; die Tage rechnet die Datenbank nach dem
+   * Arbeitszeitmodell. `halberTag` nur für einen einzelnen Tag, `stunden` nur beim Überstundenabbau.
+   */
+  requestUrlaub(input: { von: string; bis: string; notiz?: string | null; art?: "urlaub" | "ueberstunden"; halberTag?: boolean; stunden?: number | null }): Promise<Abwesenheit>;
   /** Eigenen offenen Antrag zurückziehen. */
   withdrawUrlaub(id: string): Promise<void>;
   /** Sich krank melden: sofort wirksam, ohne Notiz. `bis` leer = noch krank. */
   reportKrank(input: { von: string; bis: string | null }): Promise<Abwesenheit>;
   /** Bei der eigenen Krankmeldung den letzten Krankheitstag nachtragen. */
   setKrankBis(id: string, bis: string): Promise<void>;
-  /** Offenen Antrag einer ANDEREN Person genehmigen oder ablehnen (nur Admin; nie der eigene). */
+  /** Nur Admins, nie den eigenen Antrag: Urlaub oder Überstundenabbau genehmigen oder ablehnen. */
   decideUrlaub(id: string, status: "genehmigt" | "abgelehnt", grund?: string | null): Promise<void>;
-  /** Anspruch und Übertrag einer Person für ein Jahr setzen (nur Admin). */
-  setUrlaubsAnspruch(userId: string, jahr: number, werte: { tage: number; uebertrag: number }): Promise<void>;
+  /**
+   * Nur Admins, nie für sich selbst: Urlaub, Überstundenabbau oder Krankmeldung für eine andere Person nachtragen
+   * (sofort genehmigt, mit Vermerk). Für Korrekturen und Einträge aus der bisherigen Liste.
+   */
+  nachtragen(input: { userId: string; art: "urlaub" | "ueberstunden" | "krank"; von: string; bis: string | null; halberTag?: boolean; stunden?: number | null; notiz?: string | null; gemeldetAm?: string | null }): Promise<Abwesenheit>;
+  /** Nur Admins, nie Eigenes: genehmigten Eintrag stornieren (bleibt sichtbar, zählt nicht mehr). */
+  stornieren(id: string, grund: string | null): Promise<void>;
+  /** Nur Admins: Krankmeldung als an die Lohnbuchhaltung gemeldet markieren (Datum) oder zurücksetzen (null). */
+  setKrankGemeldet(id: string, gemeldetAm: string | null): Promise<void>;
+  /** Nur Admins: Anspruch, Übertrag, Übernahme aus der bisherigen Liste und Notiz für ein Jahr. */
+  setUrlaubsAnspruch(userId: string, jahr: number, werte: { tage: number; uebertrag: number; uebernommenUrlaub?: number; uebernommenKrank?: number; notiz?: string | null }): Promise<void>;
+  /** Nur Admins: Arbeitszeitmodell ab einem Datum anlegen oder (gleiches Datum) ändern. Rechnet betroffene Einträge neu. */
+  setArbeitszeitModell(input: { userId: string; gueltigAb: string; arbeitstage: number[]; wochenstunden: number | null; urlaubVertrag: number; notiz?: string | null }): Promise<void>;
+  /** Die eigene Jahresübersicht bestätigen (die Zahlen werden mitgespeichert). */
+  bestaetigeJahr(jahr: number, stand: FreigabeStand): Promise<void>;
+  /** Nur Admins: Personalprotokoll, neueste zuerst, wahlweise für eine Person. */
+  personalProtokoll(userId?: string): Promise<PersonalProtokollEintrag[]>;
   /** Kalender: wer im Zeitraum abwesend ist. Für Nicht-Admins ohne Grund (art ist null). */
   kalenderAbwesenheiten(von: string, bis: string): Promise<KalenderEintrag[]>;
 

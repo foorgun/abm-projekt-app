@@ -7,8 +7,8 @@ import { buildDemoMailQueue, demoAi, type QueuedMail } from "../agent/demoMailSo
 import type { ClassifyContext } from "../agent/types";
 import { DEMO_ME } from "../data/demoAbwesenheit";
 import { buildDemoDataset, DEMO_FREELANCER_TEAM_ID } from "../data/demoData";
-import { darfEntscheiden, endeVon, pruefeKrank, pruefeUrlaub } from "./abwesenheit/urlaub";
-import { werktage } from "./abwesenheit/werktage";
+import { darfEntscheiden, darfNachtragen, darfStornieren, endeVon, istAntrag, pruefeKrank, pruefeUrlaub } from "./abwesenheit/urlaub";
+import { urlaubstage } from "./abwesenheit/arbeitszeit";
 import { filterDocuments, type DocumentFilter, type DocumentRow } from "./documentFilters";
 import { cleanMeta } from "./extract/applyDraft";
 import { checkContractFile } from "./extract/contractFile";
@@ -51,7 +51,7 @@ import {
 } from "./repo";
 import type { SessionUser } from "./session";
 import { CLASSIC_PARTY_ROLES } from "./types";
-import type { Activity, AgentSettings, Baugrundauftrag, BueroDaten, Dataset, DraftFileRecord, Einverstaendnis, InboxAttachment, InboxStatus, Mailbox, MailboxStatus, Abwesenheit, KalenderEintrag, Planungsprotokoll, Project, ProjectDocument, ProjectDraftRecord, Task } from "./types";
+import type { Activity, AgentSettings, Baugrundauftrag, BueroDaten, Dataset, DraftFileRecord, Einverstaendnis, InboxAttachment, InboxStatus, Mailbox, MailboxStatus, Abwesenheit, KalenderEintrag, PersonalProtokollEintrag, Planungsprotokoll, Project, ProjectDocument, ProjectDraftRecord, Task } from "./types";
 import { namenErgaenzen } from "./weitereBauherren";
 
 const DELAY_MS = 120; // kleine Verzögerung, damit Ladezustände sichtbar und realistisch bleiben
@@ -81,7 +81,15 @@ export function visibleFor(db: Dataset, user: SessionUser): Dataset {
   if (user.role === "mitarbeiter") {
     // wie RLS: nur die eigenen Abwesenheiten, der eigene Anspruch, im Team nur man selbst
     const me = DEMO_ME.mitarbeiter;
-    return { ...db, meId: me, mitarbeiter: db.mitarbeiter.filter((m) => m.id === me), abwesenheiten: db.abwesenheiten.filter((a) => a.userId === me), urlaubsAnspruch: db.urlaubsAnspruch.filter((a) => a.userId === me) };
+    return {
+      ...db,
+      meId: me,
+      mitarbeiter: db.mitarbeiter.filter((m) => m.id === me),
+      abwesenheiten: db.abwesenheiten.filter((a) => a.userId === me),
+      urlaubsAnspruch: db.urlaubsAnspruch.filter((a) => a.userId === me),
+      arbeitszeitModelle: (db.arbeitszeitModelle ?? []).filter((m) => m.userId === me),
+      urlaubFreigaben: (db.urlaubFreigaben ?? []).filter((f) => f.userId === me),
+    };
   }
   const projects = db.projects.filter((p) => p.planerId === DEMO_FREELANCER_TEAM_ID);
   const ids = new Set(projects.map((p) => p.id));
@@ -109,6 +117,8 @@ export function visibleFor(db: Dataset, user: SessionUser): Dataset {
     mitarbeiter: [],
     abwesenheiten: [],
     urlaubsAnspruch: [],
+    arbeitszeitModelle: [],
+    urlaubFreigaben: [],
     buero: null,
     planungsprotokolle: [],
     standortAngaben: [],
@@ -143,6 +153,15 @@ export function createDemoRepo(today: string = todayIso(), opts: { delayMs?: num
     if (!me) throw new PermissionError();
     return me;
   };
+  /** Personalprotokoll wie Migration 0034 (nur im Speicher dieser Sitzung) */
+  const personalLog: PersonalProtokollEintrag[] = [];
+  const logPersonal = (userId: string, bereich: PersonalProtokollEintrag["bereich"], ref: string | null, alt: object | null, neu: object) => {
+    personalLog.unshift({ id: newId("pp"), at: now(), actor: user.name, userId, bereich, aktion: alt ? "geaendert" : "angelegt", ref, alt: alt ? { ...alt } : null, neu: { ...neu } });
+  };
+  const meinName = (me: string) => db.mitarbeiter.find((m) => m.id === me)?.name ?? user.name;
+  /** Tage nach dem Arbeitszeitmodell (wie die Datenbank); 0 bei Krankmeldungen */
+  const tageVon = (a: Pick<Abwesenheit, "userId" | "art" | "von" | "bis" | "halberTag">) =>
+    istAntrag(a) && a.bis ? urlaubstage(a.userId, a.von, a.bis, db.arbeitszeitModelle ?? [], { halberTag: a.halberTag }) : null;
   const absence = (id: string): Abwesenheit => {
     const row = db.abwesenheiten.find((a) => a.id === id);
     // wie RLS: fremde Zeilen gibt es für Mitarbeiter nicht
@@ -505,14 +524,16 @@ export function createDemoRepo(today: string = todayIso(), opts: { delayMs?: num
       return done(structuredClone(doc));
     },
 
-    // ------------------------------------------------------------- Urlaub und Krankheit (Regeln wie Migration 0012)
+    // ------------------------------------------------------------- Urlaub und Krankheit (Regeln wie Migrationen 0012 und 0034)
 
-    async requestUrlaub({ von, bis, notiz }) {
+    async requestUrlaub({ von, bis, notiz, art = "urlaub", halberTag = false, stunden = null }) {
       const me = requireMe();
-      const check = pruefeUrlaub({ userId: me, von, bis }, db.abwesenheiten, db.urlaubsAnspruch, today);
+      const check = pruefeUrlaub({ userId: me, von, bis, halberTag, art }, db.abwesenheiten, db.urlaubsAnspruch, today, db.arbeitszeitModelle);
       if (check.fehler.length) throw new Error(check.fehler[0]);
-      const row: Abwesenheit = { id: newId("abw"), userId: me, art: "urlaub", von, bis, werktage: werktage(von, bis), status: "offen", notiz: notiz?.trim() || null, entscheidungVon: null, entscheidungAm: null, ablehnGrund: null, createdAt: now() };
+      if (stunden != null && (art !== "ueberstunden" || !(stunden > 0 && stunden <= 999))) throw new Error("Stunden nur beim Überstundenabbau, mehr als 0.");
+      const row: Abwesenheit = { id: newId("abw"), userId: me, art, von, bis, werktage: check.werktage, status: "offen", notiz: notiz?.trim() || null, entscheidungVon: null, entscheidungAm: null, ablehnGrund: null, createdAt: now(), halberTag, stunden: art === "ueberstunden" ? stunden : null };
       db.abwesenheiten.push(row);
+      logPersonal(me, "abwesenheit", row.id, null, row);
       return done(structuredClone(row));
     },
 
@@ -520,8 +541,9 @@ export function createDemoRepo(today: string = todayIso(), opts: { delayMs?: num
       const me = requireMe();
       const row = absence(id);
       if (row.userId !== me) throw new Error("Nur die Person selbst kann ihren Antrag zurückziehen.");
-      if (row.art !== "urlaub" || row.status !== "offen") throw new Error("Der Antrag ist nicht mehr offen.");
+      if (!istAntrag(row) || row.status !== "offen") throw new Error("Der Antrag ist nicht mehr offen.");
       row.status = "zurueckgezogen";
+      logPersonal(row.userId, "abwesenheit", row.id, { status: "offen" }, { status: row.status });
       return done(undefined);
     },
 
@@ -530,8 +552,9 @@ export function createDemoRepo(today: string = todayIso(), opts: { delayMs?: num
       const fehler = pruefeKrank({ userId: me, von, bis }, db.abwesenheiten, today);
       if (fehler.length) throw new Error(fehler[0]);
       // sofort wirksam, nie mit Notiz
-      const row: Abwesenheit = { id: newId("abw"), userId: me, art: "krank", von, bis, werktage: null, status: "genehmigt", notiz: null, entscheidungVon: null, entscheidungAm: null, ablehnGrund: null, createdAt: now() };
+      const row: Abwesenheit = { id: newId("abw"), userId: me, art: "krank", von, bis, werktage: null, status: "genehmigt", notiz: null, entscheidungVon: null, entscheidungAm: null, ablehnGrund: null, createdAt: now(), gemeldetAm: null };
       db.abwesenheiten.push(row);
+      logPersonal(me, "abwesenheit", row.id, null, row);
       return done(structuredClone(row));
     },
 
@@ -539,9 +562,11 @@ export function createDemoRepo(today: string = todayIso(), opts: { delayMs?: num
       const me = requireMe();
       const row = absence(id);
       if (row.art !== "krank") throw new Error("Das ist keine Krankmeldung.");
+      if (row.status === "storniert") throw new Error("Ein stornierter Eintrag lässt sich nicht mehr ändern.");
       if (row.userId !== me && user.role !== "admin") throw new PermissionError();
       const fehler = pruefeKrank({ userId: row.userId, von: row.von, bis }, db.abwesenheiten, today, row.id);
       if (fehler.length) throw new Error(fehler[0]);
+      logPersonal(row.userId, "abwesenheit", row.id, { bis: row.bis }, { bis });
       row.bis = bis;
       return done(undefined);
     },
@@ -550,21 +575,118 @@ export function createDemoRepo(today: string = todayIso(), opts: { delayMs?: num
       const me = requireMe();
       const row = absence(id);
       if (user.role !== "admin") throw new PermissionError();
-      if (row.art !== "urlaub" || row.status !== "offen") throw new Error("Der Antrag ist nicht mehr offen.");
+      if (!istAntrag(row) || row.status !== "offen") throw new Error("Der Antrag ist nicht mehr offen.");
       // Vier-Augen-Prinzip: nie der eigene Antrag
       if (!darfEntscheiden({ id: me, role: user.role }, row)) throw new Error("Den eigenen Antrag kann nur ein anderer Admin entscheiden.");
-      Object.assign(row, { status, entscheidungVon: db.mitarbeiter.find((m) => m.id === me)?.name ?? user.name, entscheidungAm: now(), ablehnGrund: status === "abgelehnt" ? grund?.trim() || null : null });
+      Object.assign(row, { status, entscheidungVon: meinName(me), entscheidungAm: now(), ablehnGrund: status === "abgelehnt" ? grund?.trim() || null : null });
+      logPersonal(row.userId, "abwesenheit", row.id, { status: "offen" }, { status });
       return done(undefined);
     },
 
-    async setUrlaubsAnspruch(userId, jahr, { tage, uebertrag }) {
+    async nachtragen({ userId, art, von, bis, halberTag = false, stunden = null, notiz = null, gemeldetAm = null }) {
+      const me = requireMe();
+      if (!darfNachtragen({ id: me, role: user.role }, userId)) throw user.role === "admin" ? new Error("Für sich selbst bitte normal beantragen; nachtragen kann nur ein anderer Admin.") : new PermissionError();
+      if (!db.mitarbeiter.some((m) => m.id === userId)) throw new Error("Person nicht gefunden");
+      const krank = art === "krank";
+      if (krank) {
+        const fehler = pruefeKrank({ userId, von, bis }, db.abwesenheiten, today);
+        if (fehler.length) throw new Error(fehler[0]);
+      } else {
+        const check = pruefeUrlaub({ userId, von, bis: bis ?? "", halberTag, art }, db.abwesenheiten, db.urlaubsAnspruch, today, db.arbeitszeitModelle);
+        if (check.fehler.length) throw new Error(check.fehler[0]);
+      }
+      const row: Abwesenheit = {
+        id: newId("abw"),
+        userId,
+        art,
+        von,
+        bis,
+        werktage: null,
+        status: "genehmigt",
+        notiz: krank ? null : notiz?.trim() || null,
+        entscheidungVon: krank ? null : meinName(me),
+        entscheidungAm: krank ? null : now(),
+        ablehnGrund: null,
+        createdAt: now(),
+        halberTag: !krank && halberTag,
+        stunden: art === "ueberstunden" ? stunden : null,
+        gemeldetAm: krank ? gemeldetAm : null,
+        gemeldetVon: krank && gemeldetAm ? meinName(me) : null,
+        erfasstVon: meinName(me),
+      };
+      row.werktage = tageVon(row);
+      db.abwesenheiten.push(row);
+      logPersonal(userId, "abwesenheit", row.id, null, row);
+      return done(structuredClone(row));
+    },
+
+    async stornieren(id, grund) {
+      const me = requireMe();
+      if (user.role !== "admin") throw new PermissionError();
+      const row = absence(id);
+      if (row.userId === me) throw new Error("Eigene Einträge storniert ein anderer Admin.");
+      if (!darfStornieren({ id: me, role: user.role }, row)) throw new Error("Nur genehmigte Einträge lassen sich stornieren. Offene Anträge bitte ablehnen.");
+      Object.assign(row, { status: "storniert", storniertVon: meinName(me), storniertAm: now(), stornoGrund: grund?.trim() || null });
+      logPersonal(row.userId, "abwesenheit", row.id, { status: "genehmigt" }, { status: "storniert", storno_grund: row.stornoGrund });
+      return done(undefined);
+    },
+
+    async setKrankGemeldet(id, gemeldetAm) {
+      const me = requireMe();
+      if (user.role !== "admin") throw new PermissionError();
+      const row = absence(id);
+      if (row.art !== "krank") throw new Error("Den Meldestatus gibt es nur bei Krankmeldungen.");
+      if (row.status === "storniert") throw new Error("Ein stornierter Eintrag lässt sich nicht mehr ändern.");
+      logPersonal(row.userId, "abwesenheit", row.id, { gemeldet_am: row.gemeldetAm ?? null }, { gemeldet_am: gemeldetAm });
+      Object.assign(row, { gemeldetAm, gemeldetVon: gemeldetAm ? meinName(me) : null });
+      return done(undefined);
+    },
+
+    async setUrlaubsAnspruch(userId, jahr, { tage, uebertrag, uebernommenUrlaub, uebernommenKrank, notiz }) {
       requireMe();
       if (user.role !== "admin") throw new PermissionError();
-      if (!(tage >= 0 && tage <= 366) || !(uebertrag >= 0 && uebertrag <= 366)) throw new Error("Bitte Tage zwischen 0 und 366 eintragen.");
+      const zahlen = [tage, uebertrag, uebernommenUrlaub ?? 0, uebernommenKrank ?? 0];
+      if (!zahlen.every((z) => z >= 0 && z <= 366)) throw new Error("Bitte Tage zwischen 0 und 366 eintragen.");
       const cur = db.urlaubsAnspruch.find((a) => a.userId === userId && a.jahr === jahr);
-      if (cur) Object.assign(cur, { tage, uebertrag });
-      else db.urlaubsAnspruch.push({ userId, jahr, tage, uebertrag });
+      const neu = { tage, uebertrag, ...(uebernommenUrlaub !== undefined && { uebernommenUrlaub }), ...(uebernommenKrank !== undefined && { uebernommenKrank }), ...(notiz !== undefined && { notiz: notiz?.trim() || null }) };
+      logPersonal(userId, "anspruch", String(jahr), cur ? { ...cur } : null, neu);
+      if (cur) Object.assign(cur, neu);
+      else db.urlaubsAnspruch.push({ userId, jahr, uebernommenUrlaub: 0, uebernommenKrank: 0, notiz: null, ...neu });
       return done(undefined);
+    },
+
+    async setArbeitszeitModell({ userId, gueltigAb, arbeitstage, wochenstunden, urlaubVertrag, notiz = null }) {
+      const me = requireMe();
+      if (user.role !== "admin") throw new PermissionError();
+      const tage = [...new Set(arbeitstage)].sort((a, b) => a - b);
+      if (!tage.length || tage.some((t) => !Number.isInteger(t) || t < 1 || t > 7)) throw new Error("Bitte mindestens einen Arbeitstag wählen.");
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(gueltigAb)) throw new Error("Bitte ein Gültigkeitsdatum wählen.");
+      if (!(urlaubVertrag >= 0 && urlaubVertrag <= 60)) throw new Error("Vertragsurlaub zwischen 0 und 60 Tagen.");
+      if (wochenstunden != null && !(wochenstunden > 0 && wochenstunden <= 80)) throw new Error("Wochenstunden zwischen 0 und 80.");
+      db.arbeitszeitModelle ??= [];
+      const cur = db.arbeitszeitModelle.find((m) => m.userId === userId && m.gueltigAb === gueltigAb);
+      const neu = { arbeitstage: tage, wochenstunden, urlaubVertrag, notiz: notiz?.trim() || null, geaendertVon: meinName(me), geaendertAm: now() };
+      logPersonal(userId, "arbeitszeit", gueltigAb, cur ? { ...cur } : null, neu);
+      if (cur) Object.assign(cur, neu);
+      else db.arbeitszeitModelle.push({ userId, gueltigAb, ...neu });
+      // wie der Trigger arbeitszeit_neu_rechnen: betroffene Einträge neu rechnen
+      for (const a of db.abwesenheiten) if (a.userId === userId && istAntrag(a) && a.bis && a.bis >= gueltigAb) a.werktage = tageVon(a);
+      return done(undefined);
+    },
+
+    async bestaetigeJahr(jahr, stand) {
+      const me = requireMe();
+      db.urlaubFreigaben ??= [];
+      const row = { id: newId("uf"), userId: me, jahr, stand: { ...stand }, bestaetigtAm: now() };
+      db.urlaubFreigaben.push(row);
+      logPersonal(me, "freigabe", row.id, null, row);
+      return done(undefined);
+    },
+
+    async personalProtokoll(userId) {
+      requireMe();
+      if (user.role !== "admin") throw new PermissionError();
+      return done(structuredClone(personalLog.filter((e) => !userId || e.userId === userId)));
     },
 
     async kalenderAbwesenheiten(von, bis) {

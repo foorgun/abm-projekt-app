@@ -1120,3 +1120,20 @@ Bisher galt für alle Bauherren eine Anschrift, die von Bauherr 1 (0013, 0024).
 - **Personenfilter über den gespeicherten Anzeigenamen** (`actor`), nicht über `actor_id`: So passen auch „Agent“ und
   „System“ hinein, und der Demo-Modus kennt keine Benutzer-IDs. Folge: Wird ein Name später geändert, findet der Filter
   ältere Einträge unter dem alten Namen nicht.
+
+## Personalverwaltung Urlaub und Krankheit (12.12.2026, Migration 0034)
+
+- **Wunsch von ABM:** Die Vorgaben aus der Übergabe "Urlaub und Krankheit 2026" ins Tool übernehmen. Ganz wichtig:
+  Mitarbeiter sehen nicht, wie viele Urlaubstage andere haben, aber eine Gesamtübersicht, wer wann im Urlaub ist.
+- **Vertraulichkeit bleibt in der Datenbank** (RLS wie 0012): Anspruch, Salden, Arbeitszeitmodell, Bestätigungen und
+  Krankmeldungen sieht nur die Person selbst und die Admins. Der Kalender zeigt allen "abwesend" ohne Grund. Bewusst
+  nicht "Urlaub" für andere: Dann wäre jedes andere "abwesend" als Krankheit erkennbar (Gesundheitsdaten, Art. 9 DSGVO).
+- **Meldestatus "an die Lohnbuchhaltung"** statt eines Personennamens: In der Übergabe steht eine konkrete Person; im
+  Repo stehen keine echten Namen. Wer gemeldet hat, speichert die App.
+- **Anspruch als Vorschlag, nicht automatisch.** Die Übergabe nennt individuelle Jahresurlaube (nicht nur 30 × Tage/5);
+  deshalb bucht ein Admin den Anspruch, die App zeigt Vorschlag und Abweichung.
+- **Übernahme ohne Einzeldaten** als Zahl im Konto statt erfundener Termine: Die Übergabe enthält nur Summen.
+- **Keine Importdatei mit echten Daten.** Die sechs Konten werden von Hand in der App gepflegt (Team › Person); die
+  Werte stehen nur in der Übergabe, nicht im Repo.
+- **Neu gerechnet:** Mit der Migration zählen 24.12. und 31.12. in bestehenden Anträgen halb (z. B. 28.12.–08.01. jetzt
+  7,5 statt 8 Tage). Gewollt laut Übergabe ("neue Vereinbarung für alle").
