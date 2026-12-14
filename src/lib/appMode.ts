@@ -1,6 +1,6 @@
 // Pilot-Modus für die Testphase: Build-Variable VITE_APP_MODE. "pilot" zeigt nur Projektliste, Projekt anlegen
 // (mit Dokument lesen), Projekt-Detail (Prozess, Übersicht, Dokumente, Planungsprotokoll, Verlauf), Einstellungen, Hilfe
-// und für Admins das Aktivitätsprotokoll und die Abwesenheiten.
+// Abwesenheiten (Admin und Mitarbeiter) und für Admins das Aktivitätsprotokoll.
 // Nicht gesetzt oder "voll": alles wie bisher. Ausgeblendete Bereiche bleiben im Code und in der Datenbank, sie sind
 // nur nicht erreichbar. Zugriffsschutz bleibt Sache der Datenbank (RLS); das hier ist reine Oberfläche.
 
@@ -41,15 +41,14 @@ export const PILOT_ROUTES: { path: string; roles?: AppRole[] }[] = [
   { path: "hilfe" },
   // Aktivitätsprotokoll: nur Admins
   { path: "protokoll", roles: ["admin"] },
-  // Urlaub und Krankheit: vorerst nur Admins, damit Arbeitszeit, Anspruch und Übertrag eingetragen sind,
-  // bevor Mitarbeitende den Bereich sehen (danach "mitarbeiter" ergänzen, hier und in PILOT_NAV)
-  { path: "abwesenheit", roles: ["admin"] },
+  // Urlaub und Krankheit: Admin und Mitarbeiter, keine Freiberufler (wie Route und Datenbank)
+  { path: "abwesenheit", roles: ["admin", "mitarbeiter"] },
 ];
 
 /** Menüpunkte der Seitenleiste im Pilot (Ziele aus nav.ts bzw. der unteren Leiste). */
 export const PILOT_NAV: { to: string; roles?: AppRole[] }[] = [
   { to: "/projekte" },
-  { to: "/abwesenheit", roles: ["admin"] },
+  { to: "/abwesenheit", roles: ["admin", "mitarbeiter"] },
   { to: "/protokoll", roles: ["admin"] },
   { to: "/einstellungen" },
   { to: "/hilfe" },

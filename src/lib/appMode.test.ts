@@ -41,10 +41,9 @@ describe("Menü", () => {
     expect(labels("freiberufler", false).meta).toEqual(["Einstellungen", "Hilfe"]);
   });
 
-  it("Pilot, jede Rolle: Projekte, Einstellungen (Darstellung), Hilfe; Admins zusätzlich Abwesenheit und Aktivitätsprotokoll", () => {
-    for (const role of ["mitarbeiter", "freiberufler"] as const) {
-      expect(labels(role, true), role).toEqual({ groups: ["Projekte"], meta: ["Einstellungen", "Hilfe"] });
-    }
+  it("Pilot, jede Rolle: Projekte, Einstellungen (Darstellung), Hilfe; Mitarbeiter und Admins Abwesenheit, Admins das Aktivitätsprotokoll", () => {
+    expect(labels("freiberufler", true)).toEqual({ groups: ["Projekte"], meta: ["Einstellungen", "Hilfe"] });
+    expect(labels("mitarbeiter", true)).toEqual({ groups: ["Projekte", "Abwesenheit"], meta: ["Einstellungen", "Hilfe"] });
     expect(labels("admin", true)).toEqual({ groups: ["Projekte", "Abwesenheit", "Aktivitätsprotokoll"], meta: ["Einstellungen", "Hilfe"] });
   });
 
@@ -55,9 +54,10 @@ describe("Menü", () => {
   });
 
   it("Pilot: der Eintrag Projekte zeigt auf die Projektliste", () => {
-    const nav = visibleNav("mitarbeiter", true);
+    const nav = visibleNav("freiberufler", true);
     expect(nav.groups).toHaveLength(1);
     expect(nav.groups[0].items.map((i) => i.to)).toEqual([PILOT_HOME]);
+    expect(visibleNav("mitarbeiter", true).groups[0].items.map((i) => i.to)).toEqual([PILOT_HOME]);
   });
 
   it("jeder Pilot-Menüpunkt gibt es im vollen Menü und als erlaubte Route", () => {
@@ -103,9 +103,9 @@ describe("Umleitungen im Pilot", () => {
     });
   }
 
-  it("Abwesenheit im Pilot vorerst nur für Admins", () => {
+  it("Abwesenheit im Pilot für Admin und Mitarbeiter, nicht für Freiberufler", () => {
     expect(pilotRedirect("/abwesenheit", "admin", true)).toBeNull();
-    expect(pilotRedirect("/abwesenheit", "mitarbeiter", true)).toBe(PILOT_HOME);
+    expect(pilotRedirect("/abwesenheit", "mitarbeiter", true)).toBeNull();
     expect(pilotRedirect("/abwesenheit", "freiberufler", true)).toBe(PILOT_HOME);
   });
 
