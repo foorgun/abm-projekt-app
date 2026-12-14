@@ -49,9 +49,13 @@ export function DataProvider({ repo, children }: { repo: Repo; children: ReactNo
       // Aufgaben aus Warnungen abgleichen (nur Mitarbeiter dürfen Aufgaben schreiben)
       if (user.role !== "freiberufler") {
         const plan = planAlertTaskSync(computeAlerts(d, today), d.tasks, d.projects, today);
-        if (plan.create.length || plan.close.length) {
+        if (plan.create.length || plan.rekey.length || plan.close.length) {
           // parallel, damit der erste Start nicht auf jede einzelne Aufgabe wartet
-          await Promise.all([...plan.create.map((t) => repo.createTask(t)), ...plan.close.map((id) => repo.updateTask(id, { status: "erledigt" }))]);
+          await Promise.all([
+            ...plan.create.map((t) => repo.createTask(t)),
+            ...plan.rekey.map((r) => repo.rekeyAlertTask(r.id, r.sourceKey, r.dueOn)),
+            ...plan.close.map((id) => repo.closeAlertTask(id)),
+          ]);
           d = await repo.load(user);
           if (mine !== seq.current) return;
         }

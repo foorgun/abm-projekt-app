@@ -324,6 +324,13 @@ export interface Repo {
 
   createTask(input: NewTask): Promise<Task>;
   updateTask(id: string, patch: TaskPatch): Promise<Task>;
+  /** Warnungsaufgabe nach Verschärfung der Warnung weiterführen: neuer Schlüssel und Termin, bleibt offen, kein Aktivitätseintrag. */
+  rekeyAlertTask(id: string, sourceKey: string, dueOn: string | null): Promise<void>;
+  /**
+   * Offene Warnungsaufgabe automatisch erledigen, weil die Ursache behoben ist. Ohne Aktivitätseintrag, wie beim
+   * automatischen Anlegen: Sonst stünde dort der Name dessen, der die App gerade geöffnet hat.
+   */
+  closeAlertTask(id: string): Promise<void>;
 
   setMailboxStatus(id: string, status: MailboxStatus): Promise<void>;
   saveAgentRule(rule: NewAgentRule): Promise<AgentRule>;
