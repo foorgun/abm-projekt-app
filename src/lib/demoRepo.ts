@@ -932,6 +932,22 @@ export function createDemoRepo(today: string = todayIso(), opts: { delayMs?: num
       return done(structuredClone(t));
     },
 
+    async rekeyAlertTask(id, sourceKey, dueOn) {
+      requireStaff();
+      const t = db.tasks.find((x) => x.id === id && x.source === "warnung" && x.status === "offen");
+      if (!t || db.tasks.some((x) => x.sourceKey === sourceKey)) return done(undefined);
+      Object.assign(t, { sourceKey, dueOn });
+      return done(undefined);
+    },
+
+    async closeAlertTask(id) {
+      requireStaff();
+      const t = db.tasks.find((x) => x.id === id && x.source === "warnung" && x.status === "offen");
+      if (!t) return done(undefined);
+      Object.assign(t, { status: "erledigt", doneAt: now() }); // ohne Aktivitätseintrag (siehe Repo.closeAlertTask)
+      return done(undefined);
+    },
+
     async setMailboxStatus(id, status: MailboxStatus) {
       requireStaff();
       const m = db.mailboxes.find((x) => x.id === id);

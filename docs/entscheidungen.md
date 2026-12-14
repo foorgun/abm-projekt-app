@@ -208,6 +208,10 @@ Neueste Einträge unten.
 - **"Erledigen blendet die Warnung aus, solange die Ursache fehlt"** ist so umgesetzt: Eine erledigte Warnungsaufgabe blendet die Warnung
   in Handlungsbedarf, Glocke, Bannern und Warn-Icons aus. Verschärft sich die Warnung (Hinweis → Dringend), erscheint sie wieder mit
   neuer Aufgabe. Ist die Ursache behoben (z. B. Rechnung versendet), wird die offene Aufgabe automatisch erledigt.
+  **Nachtrag (Dez. 2026):** Ist die Aufgabe beim Verschärfen noch *offen*, bleibt sie offen und wird nur weitergeführt (neuer Schlüssel,
+  höchstens früher fällig, kein Eintrag in den Aktivitäten). Vorher wurde sie geschlossen und als "Aufgabe erledigt" mit dem Namen
+  dessen protokolliert, der die App gerade geladen hatte, obwohl nichts erledigt war. Auch das automatische Erledigen bei behobener
+  Ursache steht nicht mehr in den Aktivitäten (wie schon das automatische Anlegen).
   **Ausnahme Geld:** Die Summe "Offene Rechnungen" auf Dashboard und Rechnungsseite zählt weiter alle nicht versendeten Rechnungen,
   damit Abhaken kein offenes Geld unsichtbar macht.
 - **Wo der Abgleich läuft:** im Demo-Modus nach jedem Laden im Store (nur Mitarbeiter). Im Supabase-Modus soll dieselbe Logik

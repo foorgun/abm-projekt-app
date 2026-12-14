@@ -12,7 +12,8 @@ async function sync(repo: ReturnType<typeof createDemoRepo>) {
   const d = await repo.load(admin);
   const plan = planAlertTaskSync(computeAlerts(d, TODAY), d.tasks, d.projects, TODAY);
   for (const t of plan.create) await repo.createTask(t);
-  for (const id of plan.close) await repo.updateTask(id, { status: "erledigt" });
+  for (const r of plan.rekey) await repo.rekeyAlertTask(r.id, r.sourceKey, r.dueOn);
+  for (const id of plan.close) await repo.closeAlertTask(id);
   return repo.load(admin);
 }
 
@@ -59,12 +60,49 @@ describe("Aufgaben aus Warnungen", () => {
     expect(planAlertTaskSync([dringend], [doneTask], db.projects, TODAY).create).toHaveLength(1);
   });
 
-  it("ist die Ursache behoben, wird die offene Aufgabe automatisch erledigt", async () => {
+  it("ist die Ursache behoben, wird die offene Aufgabe automatisch erledigt, ohne Eintrag in den Aktivitäten", async () => {
     const repo = createDemoRepo(TODAY, { delayMs: 0 });
     const d = await sync(repo);
     const top = computeAlerts(d, TODAY)[0];
     await repo.markInvoiceSent(top.invoiceId!, TODAY);
     const after = await sync(repo);
-    expect(after.tasks.find((x) => x.sourceKey === alertTaskKey(top))!.status).toBe("erledigt");
+    const t = after.tasks.find((x) => x.sourceKey === alertTaskKey(top))!;
+    expect(t.status).toBe("erledigt");
+    expect(after.activities.some((a) => a.kind === "aufgabe" && a.text.endsWith(t.title))).toBe(false);
+  });
+
+  describe("Verschärfung einer Warnung mit noch offener Aufgabe (Hinweis → Dringend)", () => {
+    const db = buildDemoDataset(TODAY);
+    const hinweis = computeAlerts(db, TODAY).find((a) => a.kind === "contract_open" && a.severity === "hinweis")!;
+    const dringend = { ...hinweis, severity: "dringend" as const };
+    const open = { ...db.tasks[0], id: "x", source: "warnung" as const, status: "offen" as const, sourceKey: alertTaskKey(hinweis), dueOn: "2026-10-12" };
+
+    it("schließt die Aufgabe nicht und legt keine zweite an, sondern führt sie mit neuem Schlüssel weiter", () => {
+      const plan = planAlertTaskSync([dringend], [open], db.projects, TODAY);
+      expect(plan.close).toEqual([]);
+      expect(plan.create).toEqual([]);
+      expect(plan.rekey).toEqual([{ id: "x", sourceKey: alertTaskKey(dringend), dueOn: TODAY }]);
+    });
+
+    it("ein früherer Termin bleibt erhalten (überfällig bleibt überfällig)", () => {
+      const plan = planAlertTaskSync([dringend], [{ ...open, dueOn: "2026-10-01" }], db.projects, TODAY);
+      expect(plan.rekey[0].dueOn).toBe("2026-10-01");
+    });
+
+    it("im Demo-Repo: Aufgabe bleibt offen, kein Eintrag in den Aktivitäten", async () => {
+      const repo = createDemoRepo(TODAY, { delayMs: 0 });
+      const d = await sync(repo);
+      const a = computeAlerts(d, TODAY).find((x) => x.kind === "contract_open")!;
+      const t = d.tasks.find((x) => x.sourceKey === alertTaskKey(a))!;
+      const vorher = d.activities.length;
+      const schaerfer = { ...a, severity: a.severity === "dringend" ? ("hinweis" as const) : ("dringend" as const) };
+      const plan = planAlertTaskSync([schaerfer], d.tasks.filter((x) => x.id === t.id), d.projects, TODAY);
+      for (const r of plan.rekey) await repo.rekeyAlertTask(r.id, r.sourceKey, r.dueOn);
+      const after = await repo.load(admin);
+      const neu = after.tasks.find((x) => x.id === t.id)!;
+      expect(neu.status).toBe("offen");
+      expect(neu.sourceKey).toBe(alertTaskKey(schaerfer));
+      expect(after.activities.length).toBe(vorher);
+    });
   });
 });

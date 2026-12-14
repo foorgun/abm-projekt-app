@@ -860,6 +860,22 @@ export function createSupabaseRepo(): Repo {
       return t;
     },
 
+    async rekeyAlertTask(id, sourceKey, dueOn) {
+      requireStaff();
+      // Nur offene Warnungsaufgaben; ist der neue Schlüssel schon vergeben (anderes Gerät war schneller), meldet die Datenbank
+      // eine Verletzung von unique(source_key) – dann gibt es die Aufgabe bereits, und das ist in Ordnung.
+      const { error } = await sb.from("tasks").update({ source_key: sourceKey, due_on: dueOn }).eq("id", id).eq("source", "warnung").eq("status", "offen");
+      if (error && error.code !== "23505") fail(error, "Aufgabe konnte nicht geändert werden");
+    },
+
+    async closeAlertTask(id) {
+      requireStaff();
+      // Ohne Aktivitätseintrag: Das hat die App erledigt, nicht die Person, die sie gerade geöffnet hat.
+      const { error } = await sb.from("tasks").update({ status: "erledigt", done_at: new Date().toISOString() })
+        .eq("id", id).eq("source", "warnung").eq("status", "offen");
+      if (error) fail(error, "Aufgabe konnte nicht erledigt werden");
+    },
+
     async setMailboxStatus(id, status: MailboxStatus) {
       requireStaff();
       const { data, error } = await sb.from("mailboxes").update({ status }).eq("id", id).select("id");
