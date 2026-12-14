@@ -3,7 +3,7 @@
 
 import type { Abwesenheit, ArbeitszeitModell, StaffMember, UrlaubFreigabe, UrlaubsAnspruch } from "../types";
 import { arbeitstageText, modellAm } from "./arbeitszeit";
-import { urlaubsStand, zahl } from "./urlaub";
+import { hatUrlaubskonto, urlaubsStand, zahl } from "./urlaub";
 
 export interface ExportDaten {
   mitarbeiter: StaffMember[];
@@ -47,7 +47,8 @@ export function letzteFreigabe(userId: string, jahr: number, freigaben: readonly
 
 export function jahresuebersichtZeilen(d: ExportDaten, jahr: number, heute: string): string[][] {
   const stichtag = heute < `${jahr}-12-31` ? heute : `${jahr}-12-31`;
-  return [...d.mitarbeiter]
+  return d.mitarbeiter
+    .filter(hatUrlaubskonto)
     .sort((a, b) => a.name.localeCompare(b.name, "de"))
     .map((m) => {
       const s = urlaubsStand(m.id, jahr, d.abwesenheiten, d.urlaubsAnspruch, { modelle: d.arbeitszeitModelle, heute });

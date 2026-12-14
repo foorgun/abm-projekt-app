@@ -66,10 +66,11 @@ export function protokollText(e: PersonalProtokollEintrag): string {
     }
     return `Jahresübersicht ${n.jahr ?? ""} bestätigt`.trim();
   }
+  if (e.bereich === "konto") return n.urlaubskonto === false ? "Aus dem Urlaubsbereich genommen (kein Urlaubskonto)" : "In den Urlaubsbereich aufgenommen";
   const alt = e.alt ?? {};
   const teile = Object.keys(n)
     .filter((k) => !STILL.has(k))
     .map((k) => `${FELD[k] ?? k}: ${wert(k, alt[k])} → ${wert(k, n[k])}`);
-  const was = { abwesenheit: "Eintrag", anspruch: `Urlaubskonto ${e.ref ?? ""}`.trim(), arbeitszeit: e.ref ? `Arbeitszeitmodell ab ${formatDate(e.ref)}` : "Arbeitszeitmodell", freigabe: "Bestätigung" }[e.bereich];
+  const was = { abwesenheit: "Eintrag", anspruch: `Urlaubskonto ${e.ref ?? ""}`.trim(), arbeitszeit: e.ref ? `Arbeitszeitmodell ab ${formatDate(e.ref)}` : "Arbeitszeitmodell", freigabe: "Bestätigung", konto: "Urlaubskonto" }[e.bereich];
   return teile.length ? `${was} geändert: ${teile.join(", ")}` : `${was} geändert`;
 }

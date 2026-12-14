@@ -1,10 +1,12 @@
 import { useCallback, useState } from "react";
 import { Download } from "lucide-react";
+import { useToast } from "../../components/Toast";
 import { Button, Card, CardHead, Pill } from "../../components/ui";
 import { anspruchVorschlag, arbeitstageAm, arbeitstageText } from "../../lib/abwesenheit/arbeitszeit";
 import { jahresuebersichtCsv, letzteFreigabe } from "../../lib/abwesenheit/export";
-import { freigabeStand, standGeaendert, urlaubsStand, zahl } from "../../lib/abwesenheit/urlaub";
+import { freigabeStand, hatUrlaubskonto, standGeaendert, urlaubsStand, zahl } from "../../lib/abwesenheit/urlaub";
 import { formatDate } from "../../lib/format";
+import { useData } from "../../lib/store";
 import type { Dataset } from "../../lib/types";
 import { PersonDetail } from "./PersonDetail";
 import { Jahreswahl } from "./shared";
@@ -27,8 +29,20 @@ export function Team({ data, me, today }: { data: Dataset; me: string; today: st
   const modelle = data.arbeitszeitModelle ?? [];
   const stichtag = today.slice(0, 4) === String(jahr) ? today : `${jahr}-12-31`;
   const person = offen ? data.mitarbeiter.find((m) => m.id === offen) : undefined;
+  const team = data.mitarbeiter.filter(hatUrlaubskonto);
+  const ohneKonto = data.mitarbeiter.filter((m) => !hatUrlaubskonto(m));
   // stabil, sonst holt der Drawer bei jedem Neuzeichnen den Fokus zurück
   const schliessen = useCallback(() => setOffen(null), []);
+  const { mutate } = useData();
+  const toast = useToast();
+  const [busy, setBusy] = useState<string | null>(null);
+
+  async function aufnehmen(id: string, name: string) {
+    setBusy(id);
+    const res = await mutate((r) => r.setUrlaubskonto(id, true));
+    setBusy(null);
+    toast(res.ok ? `${name} ist wieder im Urlaubsbereich` : res.error, res.ok ? "ok" : "danger");
+  }
 
   return (
     <>
@@ -80,7 +94,7 @@ export function Team({ data, me, today }: { data: Dataset; me: string; today: st
               </tr>
             </thead>
             <tbody>
-              {data.mitarbeiter.map((m) => {
+              {team.map((m) => {
                 const s = urlaubsStand(m.id, jahr, data.abwesenheiten, data.urlaubsAnspruch, { modelle, heute: today });
                 const vorschlag = anspruchVorschlag(m.id, jahr, modelle);
                 const freigabe = letzteFreigabe(m.id, jahr, data.urlaubFreigaben);
@@ -122,6 +136,19 @@ export function Team({ data, me, today }: { data: Dataset; me: string; today: st
             </tbody>
           </table>
         </div>
+        {ohneKonto.length > 0 && (
+          <div className="abw-ohne-konto">
+            <span className="muted">Ohne Urlaubskonto (nicht in Übersicht, Kalender und Export):</span>
+            {ohneKonto.map((m) => (
+              <span key={m.id} className="abw-ohne-konto-person">
+                {m.name}
+                <Button size="sm" variant="ghost" disabled={busy === m.id} onClick={() => void aufnehmen(m.id, m.name)}>
+                  Wieder aufnehmen
+                </Button>
+              </span>
+            ))}
+          </div>
+        )}
       </Card>
       {person && <PersonDetail person={person} data={data} me={me} today={today} jahr={jahr} onClose={schliessen} />}
     </>

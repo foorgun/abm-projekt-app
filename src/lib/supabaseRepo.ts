@@ -323,7 +323,7 @@ export function createSupabaseRepo(): Repo {
             all(sb, "abwesenheiten", COLS.abwesenheiten, ["von", "id"]),
             all(sb, "urlaubs_anspruch", COLS.urlaubs_anspruch, ["jahr", "user_id"]),
             // Rollen anderer sehen nur Admins (RLS auf user_roles); Mitarbeiter bekommen hier nur sich selbst
-            all(sb, "user_roles", "user_id, role, full_name", ["user_id"]),
+            all(sb, "user_roles", "user_id, role, full_name, urlaubskonto", ["user_id"]),
             // Planungsprotokoll (Migration 0013/0014): nur Admin und Mitarbeiter
             all(sb, "planungsprotokolle", COLS.planungsprotokolle, ["erstellt_am", "id"]),
             all(sb, "buero_daten", COLS.buero_daten, ["name"]),
@@ -339,7 +339,7 @@ export function createSupabaseRepo(): Repo {
         : [[], [], [], [], [], [], null, [], [], []];
       const mitarbeiter: StaffMember[] = staffRows
         .filter((r) => r.role === "admin" || r.role === "mitarbeiter")
-        .map((r) => ({ id: r.user_id, name: (r.full_name as string)?.trim() || "Unbekannt", role: r.role }))
+        .map((r) => ({ id: r.user_id, name: (r.full_name as string)?.trim() || "Unbekannt", role: r.role, urlaubskonto: r.urlaubskonto !== false }))
         .sort((a, b) => a.name.localeCompare(b.name, "de"));
       if (settings.error) fail(settings.error, "Einstellungen des Agenten konnten nicht geladen werden");
       if (drafts.error) fail(drafts.error, "Entwürfe konnten nicht geladen werden");
@@ -1056,6 +1056,14 @@ export function createSupabaseRepo(): Repo {
       if (upd.data?.length) return;
       const { error } = await sb.from("arbeitszeit_modelle").insert({ user_id: fuer, gueltig_ab: gueltigAb, ...werte });
       if (error) fail(error, "Das Arbeitszeitmodell konnte nicht gespeichert werden");
+    },
+
+    async setUrlaubskonto(fuer, aktiv) {
+      if (user.role !== "admin") throw new PermissionError();
+      // Spaltenrecht nur auf urlaubskonto (0035); die Policy lässt nur Admins zu, sonst ändert sich keine Zeile
+      const { data, error } = await sb.from("user_roles").update({ urlaubskonto: aktiv }).eq("user_id", fuer).select("user_id");
+      if (error) fail(error, "Die Änderung konnte nicht gespeichert werden");
+      if (!data?.length) throw new PermissionError();
     },
 
     async bestaetigeJahr(jahr, stand) {

@@ -293,3 +293,23 @@ describe("Personalverwaltung (Migration 0034)", () => {
     expect(staffs.every((e) => e.art === null)).toBe(true);
   });
 });
+
+describe("Konten ohne Urlaubskonto (Migration 0035)", () => {
+  it("nur Admins nehmen jemanden heraus und wieder auf; beides steht im Protokoll", async () => {
+    const r = repo();
+    await r.load(staff);
+    await expect(r.setUrlaubskonto(DEMO_ME.admin!, false)).rejects.toBeInstanceOf(PermissionError);
+    await r.load(admin);
+    await r.setUrlaubskonto(DEMO_ME.admin!, false);
+    let d = await r.load(admin);
+    expect(d.mitarbeiter.find((m) => m.id === DEMO_ME.admin)?.urlaubskonto).toBe(false);
+    // dasselbe noch einmal: kein zweiter Protokolleintrag
+    await r.setUrlaubskonto(DEMO_ME.admin!, false);
+    await r.setUrlaubskonto(DEMO_ME.admin!, true);
+    d = await r.load(admin);
+    expect(d.mitarbeiter.find((m) => m.id === DEMO_ME.admin)?.urlaubskonto).toBe(true);
+    const log = (await r.personalProtokoll(DEMO_ME.admin!)).filter((e) => e.bereich === "konto");
+    expect(log.map((e) => e.neu)).toEqual([{ urlaubskonto: true }, { urlaubskonto: false }]);
+    await expect(r.setUrlaubskonto("gibt-es-nicht", false)).rejects.toThrow(/nicht gefunden/);
+  });
+});

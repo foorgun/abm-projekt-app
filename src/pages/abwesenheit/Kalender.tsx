@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Button, Card, CardBody, CardHead, ErrorState, IconButton, Skeleton } from "../../components/ui";
 import { feiertagName } from "../../lib/abwesenheit/feiertage";
-import { endeVon } from "../../lib/abwesenheit/urlaub";
+import { endeVon, hatUrlaubskonto } from "../../lib/abwesenheit/urlaub";
 import { wochentag } from "../../lib/abwesenheit/werktage";
 import { addDays, formatDate, formatMonth } from "../../lib/format";
 import { useData } from "../../lib/store";
@@ -35,8 +35,9 @@ export function Kalender({ data, me, today, admin }: { data: Dataset; me: string
 
   // Personen: das Team, soweit sichtbar, plus alle, die im Monat abwesend sind
   const personen = useMemo(() => {
-    const map = new Map(data.mitarbeiter.map((p) => [p.id, p.name]));
-    for (const e of eintraege ?? []) if (!map.has(e.userId)) map.set(e.userId, e.name);
+    const ohneKonto = new Set(data.mitarbeiter.filter((p) => !hatUrlaubskonto(p)).map((p) => p.id));
+    const map = new Map(data.mitarbeiter.filter(hatUrlaubskonto).map((p) => [p.id, p.name]));
+    for (const e of eintraege ?? []) if (!map.has(e.userId) && !ohneKonto.has(e.userId)) map.set(e.userId, e.name);
     return [...map].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name, "de"));
   }, [data.mitarbeiter, eintraege]);
 

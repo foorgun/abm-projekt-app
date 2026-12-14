@@ -55,7 +55,52 @@ export function PersonDetail({ person, data, me, today, jahr, onClose }: Props) 
       <Eintraege person={person} data={data} me={me} today={today} jahr={jahr} />
       <Bestaetigungen person={person} data={data} />
       <Protokoll person={person} data={data} />
+      <Urlaubsbereich person={person} onClose={onClose} />
     </Drawer>
+  );
+}
+
+// ------------------------------------------------------------------------------------------- Urlaubsbereich (0035)
+
+/** Person aus dem Urlaubsbereich nehmen, z. B. einen Admin, der nicht im Büro angestellt ist. Rechte bleiben gleich. */
+function Urlaubsbereich({ person, onClose }: { person: StaffMember; onClose: () => void }) {
+  const { mutate } = useData();
+  const toast = useToast();
+  const [frage, setFrage] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  async function herausnehmen() {
+    setBusy(true);
+    const res = await mutate((r) => r.setUrlaubskonto(person.id, false));
+    setBusy(false);
+    toast(res.ok ? `${person.name} ist nicht mehr im Urlaubsbereich` : res.error, res.ok ? "ok" : "danger");
+    if (res.ok) onClose();
+  }
+
+  return (
+    <section className="drawer-section">
+      <h3>Urlaubsbereich</h3>
+      <p className="muted">
+        Für Konten ohne Anstellung, z. B. Inhaber oder externe Admins. Die Person verschwindet aus Jahresübersicht, Kalender und Export und
+        hat keinen Reiter „Mein Urlaub“. Rechte und bisherige Einträge bleiben, Wiederaufnahme jederzeit unten in der Jahresübersicht.
+      </p>
+      {frage ? (
+        <div className="edit-actions">
+          <Button size="sm" variant="ghost" onClick={() => setFrage(false)} disabled={busy}>
+            Abbrechen
+          </Button>
+          <Button size="sm" variant="destructive" onClick={() => void herausnehmen()} disabled={busy}>
+            {person.name} herausnehmen
+          </Button>
+        </div>
+      ) : (
+        <div className="edit-actions">
+          <Button size="sm" onClick={() => setFrage(true)}>
+            Kein Urlaubskonto führen
+          </Button>
+        </div>
+      )}
+    </section>
   );
 }
 

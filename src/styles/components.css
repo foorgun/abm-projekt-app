@@ -2271,6 +2271,23 @@ a.list-item:hover {
   font-weight: 600;
 }
 
+/* Unter der Teamtabelle: Konten ohne Urlaubskonto (0035) mit "Wieder aufnehmen" */
+.abw-ohne-konto {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-4);
+  padding: var(--sp-3) var(--sp-4);
+  border-top: 1px solid var(--border);
+  font-size: var(--fs-13);
+}
+
+.abw-ohne-konto-person {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+}
+
 .abw-liste-kompakt .list-item {
   padding-left: 0;
   padding-right: 0;

@@ -2,7 +2,7 @@
 // Dieselben Regeln erzwingt die Datenbank (Migrationen 0012 und 0034); hier dienen sie der Anzeige und frühen Hinweisen.
 
 import { addDays } from "../format";
-import type { Abwesenheit, ArbeitszeitModell, FreigabeStand, UrlaubsAnspruch } from "../types";
+import type { Abwesenheit, ArbeitszeitModell, FreigabeStand, StaffMember, UrlaubsAnspruch } from "../types";
 import { arbeitstageImZeitraum, STANDARD_ANSPRUCH, urlaubstage } from "./arbeitszeit";
 import { jahreVon } from "./werktage";
 
@@ -54,6 +54,9 @@ export function endeVon(a: Pick<Abwesenheit, "von" | "bis">, heute: string): str
 export const zaehlt = (a: Pick<Abwesenheit, "status">): boolean => a.status === "offen" || a.status === "genehmigt";
 
 /** Braucht eine Entscheidung durch einen Admin: Urlaub und Überstundenabbau. */
+/** Hat die Person ein Urlaubskonto? Ohne (Migration 0035) fehlt sie in Jahresübersicht, Kalender und Export. */
+export const hatUrlaubskonto = (m: Pick<StaffMember, "urlaubskonto">): boolean => m.urlaubskonto !== false;
+
 export const istAntrag = (a: Pick<Abwesenheit, "art">): boolean => a.art === "urlaub" || a.art === "ueberstunden";
 
 /** Tage eines Eintrags im Jahr, wahlweise nur bis oder nur nach dem Stichtag. */

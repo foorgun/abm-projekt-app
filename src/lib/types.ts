@@ -504,6 +504,11 @@ export interface StaffMember {
   id: string;
   name: string;
   role: "admin" | "mitarbeiter";
+  /**
+   * false: kein Urlaubskonto (Migration 0035), z. B. ein Admin, der nicht im Büro angestellt ist. Erscheint dann nicht
+   * in Jahresübersicht, Kalender und Export und hat keinen Reiter "Mein Urlaub". Fehlt der Wert, gilt true.
+   */
+  urlaubskonto?: boolean;
 }
 
 /** "ueberstunden" = Überstundenabbau (Migration 0034): Genehmigung wie Urlaub, zählt nicht gegen das Urlaubskonto. */
@@ -598,7 +603,7 @@ export interface PersonalProtokollEintrag {
   /** Anzeigename; "System" ohne angemeldeten Benutzer (Migration, Skript) */
   actor: string;
   userId: string;
-  bereich: "abwesenheit" | "anspruch" | "arbeitszeit" | "freigabe";
+  bereich: "abwesenheit" | "anspruch" | "arbeitszeit" | "freigabe" | "konto";
   aktion: "angelegt" | "geaendert";
   ref: string | null;
   alt: Record<string, unknown> | null;

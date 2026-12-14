@@ -211,6 +211,11 @@ describe("Export der Jahresübersicht", () => {
     urlaubFreigaben: [],
   };
 
+  it("ohne Urlaubskonto keine Zeile (0035)", () => {
+    const mitInhaber = { ...daten, mitarbeiter: [...daten.mitarbeiter, { id: "inh", name: "Ines Inhaberin", role: "admin" as const, urlaubskonto: false }] };
+    expect(jahresuebersichtZeilen(mitInhaber, 2026, HEUTE).map((z) => z[0])).toEqual(["Anton Vollzeit", "Zora Teilzeit"]);
+  });
+
   it("eine Zeile je Person, alphabetisch, mit allen Spalten", () => {
     const zeilen = jahresuebersichtZeilen(daten, 2026, HEUTE);
     expect(zeilen.map((z) => z[0])).toEqual(["Anton Vollzeit", "Zora Teilzeit"]);
@@ -245,5 +250,10 @@ describe("Protokoll lesbar", () => {
     expect(protokollText(p({ bereich: "arbeitszeit", ref: "2027-01-01", neu: { arbeitstage: [2, 3, 4, 5, 6], urlaub_vertrag: 28 } }))).toBe("Arbeitszeitmodell ab 01.01.2027: Di–Sa, Vertragsurlaub 28");
     expect(protokollText(p({ bereich: "anspruch", aktion: "geaendert", ref: "2026", alt: { uebertrag: "0.0" }, neu: { uebertrag: "3.0" } }))).toBe("Urlaubskonto 2026 geändert: Übertrag: 0 → 3");
     expect(protokollText(p({ bereich: "freigabe", neu: { jahr: 2026 } }))).toBe("Jahresübersicht 2026 bestätigt");
+  });
+
+  it("Urlaubskonto heraus und wieder hinein (0035)", () => {
+    expect(protokollText(p({ bereich: "konto", aktion: "geaendert", alt: { urlaubskonto: true }, neu: { urlaubskonto: false } }))).toBe("Aus dem Urlaubsbereich genommen (kein Urlaubskonto)");
+    expect(protokollText(p({ bereich: "konto", aktion: "geaendert", alt: { urlaubskonto: false }, neu: { urlaubskonto: true } }))).toBe("In den Urlaubsbereich aufgenommen");
   });
 });

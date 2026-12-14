@@ -1137,3 +1137,15 @@ Bisher galt für alle Bauherren eine Anschrift, die von Bauherr 1 (0013, 0024).
   Werte stehen nur in der Übergabe, nicht im Repo.
 - **Neu gerechnet:** Mit der Migration zählen 24.12. und 31.12. in bestehenden Anträgen halb (z. B. 28.12.–08.01. jetzt
   7,5 statt 8 Tage). Gewollt laut Übergabe ("neue Vereinbarung für alle").
+
+## Konten ohne Urlaubskonto (14.12.2026, Migration 0035)
+
+Wunsch: Ein Admin, der nicht im Büro angestellt ist, soll nicht in der Urlaubsübersicht stehen.
+
+- **Schalter am Konto statt eigener Liste:** `user_roles.urlaubskonto` (Standard true). Kein Rollenwechsel, weil die
+  Person weiterhin Admin bleibt und Anträge entscheiden kann.
+- **Nur Oberfläche, kein Zugriffsschutz:** Der Schalter blendet aus (Jahresübersicht, Kalender, Export, "Mein Urlaub"),
+  er nimmt keine Rechte. Die Datenbank sperrt deshalb auch keine Einträge für solche Konten; sonst bräche die
+  Rollenprüfung, die mit dem ersten Admin-Konto Testanträge anlegt.
+- **Nur Admins ändern ihn:** Spaltenrecht nur auf `urlaubskonto`, Policy `user_roles_admin`. Rolle und Name bleiben über
+  die App gesperrt. Jede Änderung steht im Personalprotokoll (Bereich "konto").
