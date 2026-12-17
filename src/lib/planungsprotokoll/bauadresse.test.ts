@@ -4,7 +4,8 @@ import { describe, expect, it } from "vitest";
 import { anfrageAusProjekt, anschriftZerlegen, bauortFelder, ortTauglich } from "../../../supabase/functions/standort-analyse/logic";
 import { parseAnfrage } from "../../../supabase/functions/versorger-suche/logic";
 import { folgeAnschrift } from "../projectEdit";
-import { splitAnschrift } from "./daten";
+import { bauortAusZeile, bauortEinzeln, bauzeile, splitAnschrift } from "./daten";
+import type { BauherrContact } from "../types";
 import { versorgerAnfrage } from "./versorger";
 
 const VERTRAG = "89079 Musterstadt - Lindendorf,Ahornweg,Flst.-Nr. 12/3";
@@ -63,5 +64,32 @@ describe("Versorger-Suche nur mit tauglichem Ort", () => {
   it("Ort mit Ortsteil bleibt gültig", () => {
     expect(versorgerAnfrage({ ...bauort, plzOrt: "89079 Musterstadt - Lindendorf" }).anfrage).toMatchObject({ plz: "89079", ort: "Musterstadt", ortsteil: "Lindendorf" });
     expect(parseAnfrage({ plz: "89079", ort: "Musterstadt" })).toMatchObject({ ok: true });
+  });
+});
+
+describe("Straße und PLZ einzeln", () => {
+  const kontakt = (k: Partial<BauherrContact>) => k as BauherrContact;
+
+  it("aus der alten Zeile vorbelegt, in beiden Reihenfolgen", () => {
+    expect(bauortEinzeln(kontakt({ buildingAddress: VERTRAG }), "Musterstadt")).toEqual({ strasse: "Ahornweg", plz: "89079" });
+    expect(bauortEinzeln(kontakt({ buildingAddress: "Ahornweg 7, 89077 Musterstadt" }), "Musterstadt")).toEqual({ strasse: "Ahornweg 7", plz: "89077" });
+  });
+
+  it("getrennte Felder gehen vor, ein kaputter Ort stört nicht", () => {
+    const k = kontakt({ buildingAddress: VERTRAG, siteStreet: "Ahornweg 9", sitePostalCode: "89079", siteCity: "Musterstadt - Lindendorf,Ahornweg" });
+    expect(bauortEinzeln(k, "Musterstadt")).toEqual({ strasse: "Ahornweg 9", plz: "89079" });
+    expect(bauortEinzeln(null, "Musterstadt")).toEqual({ strasse: null, plz: null });
+  });
+
+  it("Auslesung ohne PLZ: die Zeile ohne den Ort ist die Straße bzw. das Baugebiet", () => {
+    expect(bauortAusZeile("Baugebiet Nord, Musterstadt", "Musterstadt")).toEqual({ strasse: "Baugebiet Nord", plz: null, ort: null });
+    expect(bauortAusZeile(VERTRAG, null)).toEqual({ strasse: "Ahornweg", plz: "89079", ort: "Musterstadt - Lindendorf" });
+  });
+
+  it("Zeile „Straße, PLZ Ort“ aus den Einzelfeldern", () => {
+    expect(bauzeile("Ahornweg 9", "89079", "Musterstadt")).toBe("Ahornweg 9, 89079 Musterstadt");
+    expect(bauzeile("Ahornweg 9", null, "89079 Musterstadt")).toBe("Ahornweg 9, Musterstadt");
+    expect(bauzeile(null, "89079", "Musterstadt")).toBe("89079 Musterstadt");
+    expect(bauzeile(" ", null, null)).toBeNull();
   });
 });

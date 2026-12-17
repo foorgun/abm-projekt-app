@@ -273,12 +273,12 @@ describe("Getrennte Anschrift: aus dem Vertrag ableiten und aktuell halten", () 
     expect([after.street, after.postalCode, after.city]).toEqual(["Neue Straße 5", "89077", "Ulm"]);
   });
 
-  it("Vertrag: Wohnanschrift und Bauadresse werden aufgeteilt, wenn eindeutig", () => {
+  it("Vertrag: Wohnanschrift aufgeteilt, wenn eindeutig; die Bauadresse ohne PLZ ist die Straße bzw. das Baugebiet", () => {
     const draft = emptyDraft({ name: "v.pdf", size: 1, type: "application/pdf" }, "mock", []);
     draft.felder.address = { wert: "Größlestraße 7, 89077 Ulm-Söflingen", quelle: null, sicherheit: "hoch" };
     draft.felder.buildingAddress = { wert: "Baugebiet Kühäcker", quelle: null, sicherheit: "mittel" };
     const base = { kind: "neubau", abmNr: null, hausbauNr: null, bauherrLabel: "", location: null, companyId: null, salespersonId: null, architectId: null, planerId: null, intakeMonth: null, createFolders: true } as const;
     const { form } = applyDraft(draft, { ...base }, { companies: [] });
-    expect(form.bauherr).toMatchObject({ street: "Größlestraße 7", postalCode: "89077", city: "Ulm-Söflingen", siteStreet: null, sitePostalCode: null, siteCity: null });
+    expect(form.bauherr).toMatchObject({ street: "Größlestraße 7", postalCode: "89077", city: "Ulm-Söflingen", siteStreet: "Baugebiet Kühäcker", sitePostalCode: null, siteCity: null });
   });
 });

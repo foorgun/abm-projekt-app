@@ -2,7 +2,7 @@
 // Reine Funktionen. Regeln: leere Projektfelder sind vorgewählt, abweichende vorhandene Werte nicht (Konflikt),
 // gleiche Werte werden nur als "gleich" gezeigt und nie geschrieben.
 
-import { BAUSEITS, splitAnschrift } from "../planungsprotokoll/daten";
+import { BAUSEITS, bauortAusZeile } from "../planungsprotokoll/daten";
 import { compactText } from "../projectFilters";
 import type { BauherrInput, PartyInput, ProjectPatch } from "../repo";
 import type { BauherrContact, PartyRole, Project, ProjectParty } from "../types";
@@ -235,7 +235,7 @@ export function patchAusVergleich(zeilen: VergleichZeile[], gewaehlt: ReadonlySe
         break;
       }
       case "buildingAddress": {
-        const a = splitAnschrift(z.neu);
+        const a = bauortAusZeile(z.neu, ctx.project.location);
         // aufteilbar: getrennte Felder neu; sonst die Zeile, und alte getrennte Felder dürfen nicht stehen bleiben
         addBauherr({ buildingAddress: z.neu, siteStreet: a.strasse, sitePostalCode: a.plz, siteCity: a.ort });
         break;

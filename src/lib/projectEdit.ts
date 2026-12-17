@@ -2,7 +2,7 @@
 // was ins Protokoll kommt und wie die Aufgabe "Fehlende Angaben nachfragen" danach aussieht.
 // Reine Funktion; Demo-Repo und Supabase-Repo führen das Ergebnis nur noch aus.
 
-import { splitAnschrift } from "./planungsprotokoll/daten";
+import { bauortAusZeile, splitAnschrift } from "./planungsprotokoll/daten";
 import { followupForMissingInfo, validateProjectFields, type ProjectFormErrors } from "./projectForm";
 import { NAMENS_TEILE, namenErgaenzen } from "./weitereBauherren";
 import type { BauherrInput, PartyInput, ProjectFields, ProjectPatch } from "./repo";
@@ -115,7 +115,7 @@ export function folgeAnschrift(before: Getrennt, after: Getrennt): Partial<Getre
     const gleich = (a: { strasse: string | null; plz: string | null; ort: string | null }) =>
       (before[str] ?? null) === a.strasse && (before[plz] ?? null) === a.plz && (before[ort] ?? null) === a.ort;
     // Auch die Zerlegung vor dem 17.12.2026 gilt als abgeleitet: Sie hat „PLZ Ort, Straße“ falsch aufgeteilt
-    const abgeleitet = gleich(splitAnschrift(before[zeile])) || gleich(alteZerlegung(before[zeile]));
+    const abgeleitet = gleich(splitAnschrift(before[zeile])) || gleich(alteZerlegung(before[zeile])) || (zeile === "buildingAddress" && gleich(bauortAusZeile(before[zeile], null)));
     const leer = !before[str] && !before[plz] && !before[ort];
     if (!abgeleitet || leer) continue;
     const neu = splitAnschrift(after[zeile]);

@@ -152,6 +152,26 @@ export function strasseOhneOrt(zeile: string | null | undefined, ort: string | n
   return clean((gleich ? teile.slice(0, -1) : teile).join(", "));
 }
 
+/**
+ * Bauort einzeln, wie das Protokoll ihn liest: Straße/Baugebiet und PLZ aus den getrennten Feldern, sonst aus der Bauadresse.
+ * Für die Felder „Straße/Baugebiet“ und „Bauort PLZ“ in den Projektdaten.
+ */
+export function bauortEinzeln(contact: BauherrContact | null, location: string | null): { strasse: string | null; plz: string | null } {
+  const b = bauortTeil(contact, { location });
+  return { strasse: b.strasse, plz: b.plzOrt?.match(/^(\d{5})\b/)?.[1] ?? null };
+}
+
+/** Ausgelesene Bauadresse in Einzelfelder: mit PLZ aufgeteilt; ohne PLZ ist die Zeile (ohne den Ort am Ende) die Straße bzw. das Baugebiet. */
+export function bauortAusZeile(zeile: string | null | undefined, ort: string | null): { strasse: string | null; plz: string | null; ort: string | null } {
+  const a = splitAnschrift(zeile);
+  return a.plz ? a : { strasse: strasseOhneOrt(zeile, ort), plz: null, ort: null };
+}
+
+/** Bauadresse als eine Zeile aus den Einzelfeldern („Straße, PLZ Ort“), für Posteingang und Dublettenprüfung. */
+export function bauzeile(strasse: string | null | undefined, plz: string | null | undefined, ort: string | null | undefined): string | null {
+  return join([strasse, join([plz, clean(ort)?.replace(/^\d{5}\s+/, "")], " ")], ", ");
+}
+
 function bauortTeil(contact: BauherrContact | null, project: { location: string | null; flur?: string | null; flurstueck?: string | null; gemarkung?: string | null; bundesland?: string | null }) {
   // Falsch zerlegte getrennte Felder (z. B. Ort „Ulm - Einsingen,Rappenstraße“ aus einer älteren Auslesung) zählen nicht
   const site = bauortFelder(contact ?? {});
