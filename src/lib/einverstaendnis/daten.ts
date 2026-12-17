@@ -1,7 +1,9 @@
 // Einverständniserklärung / Vollmacht: aus Projekt, Bauherr, Architekt und Bürodaten die Werte bilden. Reine Funktionen.
 // Fehlt etwas, bleibt der Wert null (im PDF steht dann eine leere Linie zum Ausfüllen von Hand); es gibt keinen Fehler.
 
+import { bauortFelder } from "../../../supabase/functions/standort-analyse/logic";
 import { bundeslandFromText } from "../bundesland";
+import { splitAnschrift } from "../planungsprotokoll/daten";
 import { formatDate } from "../format";
 import type { BauherrContact, BueroDaten, Dataset, Project, TeamMember } from "../types";
 
@@ -159,11 +161,13 @@ function wohnanschrift(contact: BauherrContact | null): { strasse: string | null
 }
 
 function grundstueck(contact: BauherrContact | null, project: Project) {
-  const getrennt = clean(contact?.siteStreet) || clean(contact?.sitePostalCode) || clean(contact?.siteCity);
-  const m = getrennt ? null : clean(contact?.buildingAddress)?.match(/^(?:(.*?)[,\s]+)?(\d{5})\s+(.+)$/);
-  const strasse = getrennt ? clean(contact?.siteStreet) : m ? clean(m[1]?.replace(/,\s*$/, "")) : clean(contact?.buildingAddress);
-  const plz = getrennt ? clean(contact?.sitePostalCode) : (m?.[2] ?? null);
-  const ort = (getrennt ? clean(contact?.siteCity) : clean(m?.[3])) ?? clean(project.location);
+  // Falsch zerlegte getrennte Felder zählen nicht (siehe bauortFelder); fehlt dort etwas, ergänzt es die Bauadresse
+  const site = bauortFelder(contact ?? {});
+  const getrennt = site.strasse || site.plz || site.ort;
+  const zeile = splitAnschrift(contact?.buildingAddress);
+  const strasse = getrennt ? (site.strasse ?? zeile.strasse) : zeile.plz ? zeile.strasse : clean(contact?.buildingAddress);
+  const plz = site.plz ?? zeile.plz;
+  const ort = site.ort ?? zeile.ort ?? clean(project.location);
   const flst = clean(project.flurstueck)?.replace(/^(flst\.?(-nr\.?)?:?|flurstück(-nr\.?)?:?)\s*/i, "") ?? null;
   return { plzOrt: plzOrtMitOrtsteil(plz, ort, contact?.siteDistrict), strasse, flurstueck: clean(flst) };
 }

@@ -111,6 +111,8 @@ export function parseAnfrage(body: unknown): { ok: true; anfrage: Anfrage } | Fe
   const ort = clean(b.ort, 80);
   if (!plz || !/^\d{5}$/.test(plz)) return { ok: false, code: "invalid", message: "Für die Suche fehlt die fünfstellige PLZ des Bauorts." };
   if (!ort) return { ok: false, code: "invalid", message: "Für die Suche fehlt der Ort des Bauorts." };
+  // Komma, Ziffern oder Flurstück im Ort: falsch zerlegte Adresse. Die Websuche fände nichts und kostete trotzdem.
+  if (/[,;\d]|flst|flurst/i.test(ort)) return { ok: false, code: "invalid", message: `Der Bauort „${ort}“ sieht nicht wie ein Ortsname aus. Bitte die Bauadresse in der Übersicht prüfen.` };
   return { ok: true, anfrage: { plz, ort, ortsteil: clean(b.ortsteil, 80), bundesland: clean(b.bundesland, 40) } };
 }
 

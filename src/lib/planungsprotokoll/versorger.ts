@@ -2,6 +2,7 @@
 // supabase/functions/versorger-suche/logic.ts (ohne Importe, damit die Edge Function dieselbe Datei nutzt). Hier: Anfrage
 // aus den Protokolldaten, Übernahme ins Formular, Links zum Gegenprüfen beim Strom, Demo-Antwort.
 
+import { ortTauglich } from "../../../supabase/functions/standort-analyse/logic";
 import { HAERTE_TEXT, type Anfrage, type Antwort, type Haerte, type HaerteBereich, type Vorschlag, type VersorgerRolle } from "../../../supabase/functions/versorger-suche/logic";
 import type { StandortWert } from "../types";
 import type { ProtokollDaten } from "./daten";
@@ -19,6 +20,8 @@ export function versorgerAnfrage(bauort: ProtokollDaten["bauort"]): { anfrage: A
   if (!m) return { anfrage: null, fehlt: bauort.plzOrt ? "Die PLZ des Bauorts fehlt: bitte in der Übersicht bei „Projektdaten“ im Feld „Bauort PLZ“ eintragen." : "PLZ und Ort des Bauorts fehlen: bitte in der Übersicht bei „Projektdaten“ eintragen." };
   // "Ulm-Söflingen" → Ort "Ulm", Ortsteil "Söflingen", wenn kein Ortsteil eingetragen ist
   const [ort, teil] = m[2].split(/\s*-\s*(?=[A-ZÄÖÜ])/);
+  // Ein falsch zerlegter Ort („Ulm - Einsingen,Rappenstraße“) kostet eine teure Websuche ohne Ergebnis: vorher abfangen
+  if (!ortTauglich(m[2])) return { anfrage: null, fehlt: `Der Bauort „${m[2]}“ sieht nicht wie ein Ortsname aus. Bitte in der Übersicht bei „Projektdaten“ die Bauadresse als „Straße, PLZ Ort“ eintragen.` };
   return { anfrage: { plz: m[1], ort, ortsteil: bauort.ortsteil ?? teil ?? null, bundesland: bauort.bundesland }, fehlt: null };
 }
 

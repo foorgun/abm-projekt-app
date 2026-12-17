@@ -224,7 +224,7 @@ export function OverviewTab({ project, data, contact, staff, pilot = false }: { 
                   </span>
                 )}
               </Row>
-              <Row label="Bauort">{bauortZeile(contact?.sitePostalCode, project.location)}</Row>
+              <Row label="Bauort">{bauortZeile(contact?.sitePostalCode || splitAnschrift(contact?.buildingAddress).plz, project.location)}</Row>
               <Row label="Bundesland">{project.bundesland ? `${project.bundesland} · ${bundeslandName(project.bundesland) ?? ""}` : null}</Row>
               <Row label="Architekt">{architect ? `${architect.name}${architect.code ? ` (${architect.code})` : ""}` : null}</Row>
               <Row label="Planer">{planer ? `${planer.name}${planer.code ? ` (${planer.code})` : ""}` : null}</Row>
@@ -384,7 +384,8 @@ function ProjectDataForm({ project, data, contact, onClose }: { project: Project
     companyId: project.companyId ?? "",
     buildingAddress: contact?.buildingAddress ?? "",
     // PLZ des Bauorts: eigenes Feld, weil Versorger-, Behörden- und Schornsteinfegersuche sie fünfstellig brauchen
-    sitePostalCode: contact?.sitePostalCode ?? "",
+    // Ohne eigene PLZ die aus der Bauadresse: als echter Wert, nicht nur als grauer Platzhalter (sah eingetragen aus, war es nicht)
+    sitePostalCode: contact?.sitePostalCode || splitAnschrift(contact?.buildingAddress).plz || "",
     location: project.location ?? "",
     bundesland: project.bundesland ?? "",
     architectId: project.architectId ?? "",
@@ -493,7 +494,7 @@ function ProjectDataForm({ project, data, contact, onClose }: { project: Project
             id={`${id}-plz`}
             value={v.sitePostalCode}
             onChange={(e) => setV({ ...v, sitePostalCode: e.target.value })}
-            placeholder={splitAnschrift(v.buildingAddress).plz ?? "89073"}
+            placeholder="89073"
             inputMode="numeric"
             maxLength={5}
             autoComplete="off"
