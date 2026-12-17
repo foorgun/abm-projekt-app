@@ -123,9 +123,9 @@ export async function erzeugeEinverstaendnis({ daten: d, schrift, schriftFett }:
   }
   s.y -= 40;
 
-  // Entwurfsverfasser
+  // Architekt (BE) bzw. Entwurfsverfasser (MC in BW), siehe ENTWURFSVERFASSER_REGEL
   const e = d.entwurfsverfasser;
-  s.text("Entwurfsverfasser und Vertreter", RAND_LINKS, { y: s.y + 13 });
+  s.text(`${d.wahl.bezeichnung} und Vertreter`, RAND_LINKS, { y: s.y + 13 });
   s.text("der Bauherrschaft:", RAND_LINKS);
   s.wert(e.name ? [e.name, e.titel].filter(Boolean).join(", ") : null, SPALTE_BETREFF);
   s.wert(e.anschrift, SPALTE_BETREFF);
