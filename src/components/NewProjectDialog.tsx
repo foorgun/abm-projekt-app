@@ -33,6 +33,7 @@ import { formatBytes, formatDate, monthStart } from "../lib/format";
 import { anfrageTextOf, berlinDay, isEmlFile, MAIL_FOLDER, matchSender, readEml, type ParsedMail, type SenderMatch } from "../lib/mail/eml";
 import { extractProjectFromMail, MAIL_DRAFT_FIELDS } from "../lib/mail/extractMail";
 import { demoAnfrageEml } from "../lib/mail/fixtures";
+import { bauzeile } from "../lib/planungsprotokoll/daten";
 import { folgeAnschrift } from "../lib/projectEdit";
 import { ANSCHRIFT2, namensFormKey, namenTeilen, WEITERE_BAUHERREN, weitereSichtbar } from "../lib/weitereBauherren";
 import { anfrageOhneBauherr, infoStateOfNew, missingProjectInfo, validateNewProject, type ProjectFormErrors } from "../lib/projectForm";
@@ -418,6 +419,16 @@ function NewProjectDialog({ onClose, draftId, request }: { onClose: () => void; 
       const after = { ...before, ...patch };
       // Anschrift bzw. Bauadresse geändert: abgeleitete getrennte Felder (Planungsprotokoll) mitziehen
       return { ...old, bauherr: { ...after, ...folgeAnschrift(before, after) } };
+    });
+  };
+  /** Straße oder PLZ des Bauorts von Hand geändert: Die Zeile „Straße, PLZ Ort“ (Posteingang, Dublettenprüfung) wird daraus neu gebildet */
+  // (ohne folgeAnschrift: eine halb getippte PLZ soll die Einzelfelder nicht aus der Zeile zurücksetzen)
+  const setBauort = (patch: { siteStreet?: string | null; sitePostalCode?: string | null }) => {
+    markEdited([...Object.keys(patch), "buildingAddress"].map(namensFormKey));
+    setV((old) => {
+      const b = { phone: null, email: null, address: null, buildingAddress: null, ...old.bauherr, ...patch };
+      const zeile = b.siteStreet ? bauzeile(b.siteStreet, b.sitePostalCode, b.siteCity || old.location) : b.buildingAddress;
+      return { ...old, bauherr: { ...b, buildingAddress: zeile } };
     });
   };
   const weitere = weitereSichtbar(v.bauherr, weitereAngefordert);
@@ -1341,7 +1352,7 @@ function NewProjectDialog({ onClose, draftId, request }: { onClose: () => void; 
 
           <div className="dialog-row dialog-row-plz">
             <Field label="Bauort PLZ" htmlFor="np-splz" hint="Fürs Planungsprotokoll nötig.">
-              <Input id="np-splz" value={v.bauherr?.sitePostalCode ?? ""} onChange={(e) => setContact({ sitePostalCode: e.target.value || null })} placeholder="89073" inputMode="numeric" maxLength={5} autoComplete="off" />
+              <Input id="np-splz" value={v.bauherr?.sitePostalCode ?? ""} onChange={(e) => setBauort({ sitePostalCode: e.target.value || null })} placeholder="89073" inputMode="numeric" maxLength={5} autoComplete="off" />
             </Field>
             <Field label="Bauort" htmlFor="np-ort">
               <Input id="np-ort" value={v.location ?? ""} onChange={(e) => set({ location: e.target.value || null })} placeholder="z. B. Ulm" />
@@ -1390,10 +1401,10 @@ function NewProjectDialog({ onClose, draftId, request }: { onClose: () => void; 
               />
               <Src k="vermesser" />
             </Field>
-            <Field label="Bauadresse" htmlFor="np-bauadresse">
-              <Input id="np-bauadresse" value={v.bauherr?.buildingAddress ?? ""} onChange={(e) => setContact({ buildingAddress: e.target.value || null })} placeholder="Straße, PLZ Ort oder Flurstück" autoComplete="off" />
+            <Field label="Straße/Baugebiet (Bauort)" htmlFor="np-sstreet">
+              <Input id="np-sstreet" value={v.bauherr?.siteStreet ?? ""} onChange={(e) => setBauort({ siteStreet: e.target.value || null })} placeholder="z. B. Lindenweg 4 oder Baugebiet Nord" autoComplete="off" />
               <Src k="buildingAddress" />
-              {draft && !v.bauherr?.buildingAddress && stored.length > 0 && stored.every((d) => d.art === "werkvertrag") && <span className="field-hint">{NO_SITE_HINT}</span>}
+              {draft && !v.bauherr?.siteStreet && !v.bauherr?.buildingAddress && stored.length > 0 && stored.every((d) => d.art === "werkvertrag") && <span className="field-hint">{NO_SITE_HINT}</span>}
             </Field>
           </div>
 
@@ -1414,7 +1425,7 @@ function NewProjectDialog({ onClose, draftId, request }: { onClose: () => void; 
               <Input id="np-anschrift" value={v.bauherr?.address ?? ""} onChange={(e) => setContact({ address: e.target.value || null })} placeholder="Straße, PLZ Ort" autoComplete="off" />
               <Src k="address" />
             </Field>
-            <details className="form-details" open={Boolean(v.bauherr?.street || v.bauherr?.siteStreet || v.bauherr?.siteDistrict || v.bauherr?.mobile || v.flur) || undefined}>
+            <details className="form-details" open={Boolean(v.bauherr?.street || v.bauherr?.siteDistrict || v.bauherr?.mobile || v.flur) || undefined}>
               <summary>Anschrift und Bauort getrennt (fürs Planungsprotokoll, optional)</summary>
               <p className="field-hint">Aus den Zeilen oben aufgeteilt, wenn sie die Form „Straße, PLZ Ort“ haben. Leere Felder ergänzt das Protokoll später selbst aus diesen Zeilen.</p>
               <div className="dialog-row">
@@ -1435,10 +1446,6 @@ function NewProjectDialog({ onClose, draftId, request }: { onClose: () => void; 
                 </Field>
               </div>
               <div className="dialog-row">
-                <Field label="Bauort Straße/Baugebiet" htmlFor="np-sstreet">
-                  <Input id="np-sstreet" value={v.bauherr?.siteStreet ?? ""} onChange={(e) => setContact({ siteStreet: e.target.value || null })} autoComplete="off" />
-                  <Src k="buildingAddress" />
-                </Field>
                 <Field label="Bauort Ort" htmlFor="np-scity">
                   <Input id="np-scity" value={v.bauherr?.siteCity ?? ""} onChange={(e) => setContact({ siteCity: e.target.value || null })} placeholder={v.location ?? ""} autoComplete="off" />
                 </Field>

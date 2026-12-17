@@ -60,6 +60,9 @@ export function seite1Offen(data: Pick<Dataset, "parties" | "standortAngaben">, 
 
 type BauortDaten = Pick<Dataset, "projects" | "bauherren" | "parties" | "buero" | "companies">;
 
+/** Kopf der Suchzeile, wenn die Standortanalyse gescheitert ist; offen.ts nimmt sie als Grund für die Standort-Kreuze. */
+export const STANDORT_KOPF = "Standortangaben: ";
+
 /** Was der PLZ des Bauorts fehlt, mit dem Ort der Eingabe; null: Sie steht fünfstellig am Projekt. */
 export function bauortPlzFehlt(data: BauortDaten, projectId: string): string | null {
   const { anfrage } = versorgerAnfrage(protokollDaten(data, projectId).bauort);
@@ -98,7 +101,10 @@ export async function seite1Ermitteln(repo: Repo, data: Dataset, projectId: stri
     try {
       const res = await repo.standortAnalyse(projectId);
       if (!res.ok) {
-        if (mitGemeinde) offen("gemeinde", [...new Set([res.message, ...(res.fehlt ?? [])])].join(" "));
+        const grund = [...new Set([res.message, ...(res.fehlt ?? [])])].join(" ");
+        if (mitGemeinde) offen("gemeinde", grund);
+        // Der Grund gehört auch zu den Kreuzen (Schneelast, Erdbeben …), sonst steht dort nur „nicht ermittelt“
+        if (!hatStandortwerte(bisher)) ergebnis.offen.push(`${STANDORT_KOPF}${grund}`);
         return;
       }
       if (plzFehlt && res.plz) {
@@ -124,6 +130,7 @@ export async function seite1Ermitteln(repo: Repo, data: Dataset, projectId: stri
       }
     } catch (e) {
       if (mitGemeinde) offen("gemeinde", meldung(e));
+      if (!hatStandortwerte(bisher)) ergebnis.offen.push(`${STANDORT_KOPF}${meldung(e)}`);
     }
   }
 

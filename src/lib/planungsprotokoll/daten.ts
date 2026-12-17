@@ -1,6 +1,7 @@
 // Planungsprotokoll: aus Projekt, Bauherr, Beteiligten und Bürodaten die Werte für Seite 1 bilden. Reine Funktionen.
 // Fehlt etwas, bleibt der Wert null (das Feld im PDF bleibt leer); es gibt keinen Fehler.
 
+import { anschriftZerlegen, bauortFelder } from "../../../supabase/functions/standort-analyse/logic";
 import { bundeslandName } from "../bundesland";
 import type { BauherrContact, BueroDaten, Dataset, PartyRole, ProjectParty } from "../types";
 
@@ -46,15 +47,10 @@ const clean = (v: string | null | undefined): string | null => {
 const join = (parts: (string | null | undefined)[], sep: string): string | null => clean(parts.map(clean).filter(Boolean).join(sep));
 
 /**
- * Anschrift in einer Zeile aufteilen: "Größlestraße 7, 89077 Ulm" → Straße, PLZ, Ort. Nur bei eindeutiger Form
- * (fünfstellige PLZ vor dem Ort); sonst nichts raten.
+ * Anschrift in einer Zeile aufteilen: "Größlestraße 7, 89077 Ulm" oder "89077 Ulm, Größlestraße 7" → Straße, PLZ, Ort. Nur bei
+ * eindeutiger Form (fünfstellige PLZ vor dem Ort); sonst nichts raten. Gemeinsam mit der Standortanalyse (anschriftZerlegen).
  */
-export function splitAnschrift(text: string | null | undefined): { strasse: string | null; plz: string | null; ort: string | null } {
-  const t = clean(text);
-  const m = t?.match(/^(?:(.*?)[,\s]+)?(\d{5})\s+(.+)$/);
-  if (!m) return { strasse: null, plz: null, ort: null };
-  return { strasse: clean(m[1]?.replace(/,\s*$/, "")), plz: m[2], ort: clean(m[3]) };
-}
+export const splitAnschrift = (text: string | null | undefined): { strasse: string | null; plz: string | null; ort: string | null } => anschriftZerlegen(text);
 
 const EMAIL = /[^\s,;]+@[^\s,;]+\.[a-z]{2,}/i;
 const PHONE = /\+?\d[\d\s/()-]{5,}\d/;
@@ -156,20 +152,42 @@ export function strasseOhneOrt(zeile: string | null | undefined, ort: string | n
   return clean((gleich ? teile.slice(0, -1) : teile).join(", "));
 }
 
+/**
+ * Bauort einzeln, wie das Protokoll ihn liest: Straße/Baugebiet und PLZ aus den getrennten Feldern, sonst aus der Bauadresse.
+ * Für die Felder „Straße/Baugebiet“ und „Bauort PLZ“ in den Projektdaten.
+ */
+export function bauortEinzeln(contact: BauherrContact | null, location: string | null): { strasse: string | null; plz: string | null } {
+  const b = bauortTeil(contact, { location });
+  return { strasse: b.strasse, plz: b.plzOrt?.match(/^(\d{5})\b/)?.[1] ?? null };
+}
+
+/** Ausgelesene Bauadresse in Einzelfelder: mit PLZ aufgeteilt; ohne PLZ ist die Zeile (ohne den Ort am Ende) die Straße bzw. das Baugebiet. */
+export function bauortAusZeile(zeile: string | null | undefined, ort: string | null): { strasse: string | null; plz: string | null; ort: string | null } {
+  const a = splitAnschrift(zeile);
+  return a.plz ? a : { strasse: strasseOhneOrt(zeile, ort), plz: null, ort: null };
+}
+
+/** Bauadresse als eine Zeile aus den Einzelfeldern („Straße, PLZ Ort“), für Posteingang und Dublettenprüfung. */
+export function bauzeile(strasse: string | null | undefined, plz: string | null | undefined, ort: string | null | undefined): string | null {
+  return join([strasse, join([plz, clean(ort)?.replace(/^\d{5}\s+/, "")], " ")], ", ");
+}
+
 function bauortTeil(contact: BauherrContact | null, project: { location: string | null; flur?: string | null; flurstueck?: string | null; gemarkung?: string | null; bundesland?: string | null }) {
-  const getrennt = clean(contact?.siteStreet) || clean(contact?.sitePostalCode) || clean(contact?.siteCity);
+  // Falsch zerlegte getrennte Felder (z. B. Ort „Ulm - Einsingen,Rappenstraße“ aus einer älteren Auslesung) zählen nicht
+  const site = bauortFelder(contact ?? {});
+  const getrennt = site.strasse || site.plz || site.ort;
   const roh = splitAnschrift(contact?.buildingAddress);
   const alt = getrennt ? { strasse: null, plz: null, ort: null } : roh;
   // Nur PLZ oder Ort getrennt eingetragen (z. B. die nachträglich ermittelte PLZ): Die Straße kommt weiter aus der Bauadresse,
   // bei „Straße, Ort“ ohne den Ort am Ende
-  const ausZeile = roh.plz ? roh.strasse : strasseOhneOrt(contact?.buildingAddress, clean(contact?.siteCity) ?? clean(project.location));
-  const ort = clean(contact?.siteCity) ?? alt.ort ?? clean(project.location);
+  const ausZeile = roh.plz ? roh.strasse : strasseOhneOrt(contact?.buildingAddress, site.ort ?? clean(project.location));
+  const ort = site.ort ?? alt.ort ?? (getrennt ? roh.ort : null) ?? clean(project.location);
   const flur = clean(project.flur);
   const flst = clean(project.flurstueck);
   return {
     // Ohne aufteilbare Form steht die Bauadresse unverändert im Feld "Straße/Baugebiet"
-    strasse: clean(contact?.siteStreet) ?? alt.strasse ?? (getrennt ? ausZeile : alt.plz ? null : clean(contact?.buildingAddress)),
-    plzOrt: join([clean(contact?.sitePostalCode) ?? alt.plz, ort], " "),
+    strasse: site.strasse ?? alt.strasse ?? (getrennt ? ausZeile : alt.plz ? null : clean(contact?.buildingAddress)),
+    plzOrt: join([site.plz ?? alt.plz ?? (getrennt ? roh.plz : null), ort], " "),
     gemarkung: clean(project.gemarkung),
     ortsteil: clean(contact?.siteDistrict),
     flurstueck: flur && flst ? `Flur ${flur.replace(/^flur\s*/i, "")}, Flst. ${flst.replace(/^(flst\.?|flurstück)\s*/i, "")}` : flur ? `Flur ${flur.replace(/^flur\s*/i, "")}` : flst,

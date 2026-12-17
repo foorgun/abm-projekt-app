@@ -2,7 +2,7 @@
 // was ins Protokoll kommt und wie die Aufgabe "Fehlende Angaben nachfragen" danach aussieht.
 // Reine Funktion; Demo-Repo und Supabase-Repo führen das Ergebnis nur noch aus.
 
-import { splitAnschrift } from "./planungsprotokoll/daten";
+import { bauortAusZeile, splitAnschrift } from "./planungsprotokoll/daten";
 import { followupForMissingInfo, validateProjectFields, type ProjectFormErrors } from "./projectForm";
 import { NAMENS_TEILE, namenErgaenzen } from "./weitereBauherren";
 import type { BauherrInput, PartyInput, ProjectFields, ProjectPatch } from "./repo";
@@ -93,6 +93,12 @@ const clean = (v: string | null | undefined): string | null => {
 
 type Getrennt = Partial<Pick<BauherrInput, "address" | "buildingAddress" | "street" | "postalCode" | "city" | "siteStreet" | "sitePostalCode" | "siteCity">>;
 
+/** Zerlegung einer Anschriftzeile, wie sie bis zum 17.12.2026 lief (nur noch, um damals abgeleitete Felder zu erkennen). */
+function alteZerlegung(zeile: string | null | undefined): { strasse: string | null; plz: string | null; ort: string | null } {
+  const m = clean(zeile)?.match(/^(?:(.*?)[,\s]+)?(\d{5})\s+(.+)$/);
+  return m ? { strasse: clean(m[1]?.replace(/,\s*$/, "")), plz: m[2], ort: clean(m[3]) } : { strasse: null, plz: null, ort: null };
+}
+
 /**
  * Getrennte Anschrift mitziehen, wenn sich die einzeilige ändert: Stimmen Straße/PLZ/Ort genau mit der aufgeteilten alten
  * Zeile überein (also abgeleitet, nicht von Hand abweichend), werden sie aus der neuen Zeile neu gebildet. Gleiches gilt
@@ -106,8 +112,10 @@ export function folgeAnschrift(before: Getrennt, after: Getrennt): Partial<Getre
   ] as const;
   for (const [zeile, str, plz, ort] of paare) {
     if ((before[zeile] ?? null) === (after[zeile] ?? null)) continue;
-    const alt = splitAnschrift(before[zeile]);
-    const abgeleitet = (before[str] ?? null) === alt.strasse && (before[plz] ?? null) === alt.plz && (before[ort] ?? null) === alt.ort;
+    const gleich = (a: { strasse: string | null; plz: string | null; ort: string | null }) =>
+      (before[str] ?? null) === a.strasse && (before[plz] ?? null) === a.plz && (before[ort] ?? null) === a.ort;
+    // Auch die Zerlegung vor dem 17.12.2026 gilt als abgeleitet: Sie hat „PLZ Ort, Straße“ falsch aufgeteilt
+    const abgeleitet = gleich(splitAnschrift(before[zeile])) || gleich(alteZerlegung(before[zeile])) || (zeile === "buildingAddress" && gleich(bauortAusZeile(before[zeile], null)));
     const leer = !before[str] && !before[plz] && !before[ort];
     if (!abgeleitet || leer) continue;
     const neu = splitAnschrift(after[zeile]);

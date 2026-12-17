@@ -10,7 +10,8 @@ import { companyForAbm, suggestNummer } from "../../lib/abmNr";
 import { bundeslandName, suggestBundesland } from "../../lib/bundesland";
 import { isPilot } from "../../lib/appMode";
 import { formatMonth } from "../../lib/format";
-import { splitAnschrift } from "../../lib/planungsprotokoll/daten";
+import { ortTauglich } from "../../../supabase/functions/standort-analyse/logic";
+import { bauortEinzeln, bauzeile } from "../../lib/planungsprotokoll/daten";
 import { PARTY_LABEL, planProjectUpdate } from "../../lib/projectEdit";
 import { ANSCHRIFT2, NAMENS_FELDER, namenVorbelegen, WEITERE_BAUHERREN, weitereSichtbar } from "../../lib/weitereBauherren";
 import { baubegleitungText } from "../../lib/projects";
@@ -126,6 +127,7 @@ function EditForm({ onSubmit, onCancel, onEdit, busy, error, children }: { onSub
 /** Übersicht: Projektdaten und Projektbeteiligte (Felder wie in Liste.docx). Für Admin und Mitarbeiter bearbeitbar. */
 export function OverviewTab({ project, data, contact, staff, pilot = false }: { project: Project; data: Dataset; contact: BauherrContact | null; staff: boolean; pilot?: boolean }) {
   const company = data.companies.find((c) => c.id === project.companyId);
+  const bauort = bauortEinzeln(contact, project.location);
   const sales = data.salespeople.find((s) => s.id === project.salespersonId);
   const member = (id: string | null) => data.team.find((t) => t.id === id);
   const architect = member(project.architectId);
@@ -215,16 +217,16 @@ export function OverviewTab({ project, data, contact, staff, pilot = false }: { 
               <Row label="Art">{project.kind === "bauvoranfrage" ? "Bauvoranfrage" : "Neubau"}</Row>
               {project.kind === "neubau" && <Row label={project.status === "anfrage" ? "Anfrage-Nr." : "ABM-Nr."}>{project.abmNr}</Row>}
               <Row label="Hausbaufirma">{company?.name}</Row>
-              <Row label="Bauadresse">
+              <Row label="Straße/Baugebiet">
                 {staff ? (
-                  contact?.buildingAddress
+                  bauort.strasse
                 ) : (
                   <span className="muted locked">
                     <Lock size={12} aria-hidden /> nur für Mitarbeiter
                   </span>
                 )}
               </Row>
-              <Row label="Bauort">{bauortZeile(contact?.sitePostalCode, project.location)}</Row>
+              <Row label="Bauort">{bauortZeile(bauort.plz, project.location)}</Row>
               <Row label="Bundesland">{project.bundesland ? `${project.bundesland} · ${bundeslandName(project.bundesland) ?? ""}` : null}</Row>
               <Row label="Architekt">{architect ? `${architect.name}${architect.code ? ` (${architect.code})` : ""}` : null}</Row>
               <Row label="Planer">{planer ? `${planer.name}${planer.code ? ` (${planer.code})` : ""}` : null}</Row>
@@ -293,6 +295,17 @@ function BauherrenAnsicht({ contact, projektName }: { contact: BauherrContact; p
       ))}
     </div>
   );
+}
+
+/** Einzelfelder des Bauorts aus dem Formular, dazu die Zeile „Straße, PLZ Ort“. Ein Ort mit PLZ davor (ältere Projekte) zählt ohne sie. */
+function bauortFelderAus(strasse: string, plz: string, ort: string) {
+  const o = ort.trim().replace(/^\d{5}\s+/, "");
+  return {
+    siteStreet: strasse.trim() || null,
+    sitePostalCode: plz.trim() || null,
+    siteCity: ortTauglich(o) ? o : null,
+    buildingAddress: bauzeile(strasse, plz, o),
+  };
 }
 
 const contactOf = (c: BauherrContact | null) => ({ name: c?.name ?? null, phone: c?.phone ?? null, email: c?.email ?? null, address: c?.address ?? null, buildingAddress: c?.buildingAddress ?? null });
@@ -379,12 +392,14 @@ function PartiesForm({ project, data, onClose }: { project: Project; data: Datas
 function ProjectDataForm({ project, data, contact, onClose }: { project: Project; data: Dataset; contact: BauherrContact | null; onClose: () => void }) {
   const { mutate, today } = useData();
   const { save, busy, error, clearError } = useProjectSave(project, data);
+  const [start] = useState(() => bauortEinzeln(contact, project.location));
   const [v, setV] = useState({
     abmNr: project.abmNr ?? "",
     companyId: project.companyId ?? "",
-    buildingAddress: contact?.buildingAddress ?? "",
-    // PLZ des Bauorts: eigenes Feld, weil Versorger-, Behörden- und Schornsteinfegersuche sie fünfstellig brauchen
-    sitePostalCode: contact?.sitePostalCode ?? "",
+    // Straße und PLZ des Bauorts einzeln (Versorger-, Behörden- und Schornsteinfegersuche brauchen sie getrennt). Stehen sie nur in
+    // der alten Bauadresse-Zeile, werden sie daraus vorbelegt: als echte Werte, nicht als graue Platzhalter
+    siteStreet: start.strasse ?? "",
+    sitePostalCode: start.plz ?? "",
     location: project.location ?? "",
     bundesland: project.bundesland ?? "",
     architectId: project.architectId ?? "",
@@ -413,12 +428,6 @@ function ProjectDataForm({ project, data, contact, onClose }: { project: Project
       const auto = !old.abmNr.trim() || old.abmNr === nummerOf(old.companyId);
       return { ...old, companyId, ...(auto ? { abmNr: nummerOf(companyId) } : {}) };
     });
-  /** Bauadresse geändert: Eine aus ihr abgeleitete PLZ zieht mit, eine von Hand eingetragene bleibt stehen. */
-  const typeBauadresse = (buildingAddress: string) =>
-    setV((old) => {
-      const abgeleitet = !!old.sitePostalCode.trim() && old.sitePostalCode === splitAnschrift(old.buildingAddress).plz;
-      return { ...old, buildingAddress, ...(abgeleitet ? { sitePostalCode: splitAnschrift(buildingAddress).plz ?? "" } : {}) };
-    });
   /** ABM-Nr. eingegeben: fehlt die Firma, wird sie aus dem Nummernkreis vorgeschlagen */
   const typeAbm = (abmNr: string) =>
     setV((old) => {
@@ -432,6 +441,7 @@ function ProjectDataForm({ project, data, contact, onClose }: { project: Project
   };
 
   function submit() {
+    const bauortGeaendert = v.siteStreet.trim() !== (start.strasse ?? "") || v.sitePostalCode.trim() !== (start.plz ?? "") || v.location.trim() !== (project.location ?? "").trim();
     void save(
       {
         project: {
@@ -447,8 +457,9 @@ function ProjectDataForm({ project, data, contact, onClose }: { project: Project
           gemarkung: v.gemarkung,
         },
         baubegleitung: v.baubegleitung,
-        // Die Bauadresse gehört zu den Kontaktdaten: die übrigen Felder bleiben, wie sie sind
-        bauherr: { ...contactOf(contact), buildingAddress: v.buildingAddress, sitePostalCode: v.sitePostalCode },
+        // Der Bauort gehört zu den Kontaktdaten: die übrigen Felder bleiben, wie sie sind. Nur wenn Straße, PLZ oder Ort geändert
+        // sind, werden die Einzelfelder geschrieben und die Zeile „Straße, PLZ Ort“ (Posteingang, Dublettenprüfung) neu gebildet
+        bauherr: { ...contactOf(contact), ...(bauortGeaendert ? bauortFelderAus(v.siteStreet, v.sitePostalCode, v.location) : {}) },
       },
       onClose,
     );
@@ -484,8 +495,8 @@ function ProjectDataForm({ project, data, contact, onClose }: { project: Project
           {suggestion && v.abmNr === suggestion && v.abmNr !== project.abmNr && <span className="field-hint">Vorschlag: nächste freie {project.status === "anfrage" ? "Anfrage-Nummer" : "Nummer"} dieser Hausbaufirma, änderbar.</span>}
         </Field>
       )}
-      <Field label="Bauadresse" htmlFor={`${id}-ba`}>
-        <Input id={`${id}-ba`} value={v.buildingAddress} onChange={(e) => typeBauadresse(e.target.value)} placeholder="Straße, PLZ Ort oder Flurstück" autoComplete="off" />
+      <Field label="Straße/Baugebiet" htmlFor={`${id}-str`}>
+        <Input id={`${id}-str`} value={v.siteStreet} onChange={(e) => setV({ ...v, siteStreet: e.target.value })} placeholder="z. B. Lindenweg 4 oder Baugebiet Nord" autoComplete="off" />
       </Field>
       <div className="dialog-row dialog-row-plz">
         <Field label="Bauort PLZ" htmlFor={`${id}-plz`} hint="Fürs Planungsprotokoll nötig.">
@@ -493,7 +504,7 @@ function ProjectDataForm({ project, data, contact, onClose }: { project: Project
             id={`${id}-plz`}
             value={v.sitePostalCode}
             onChange={(e) => setV({ ...v, sitePostalCode: e.target.value })}
-            placeholder={splitAnschrift(v.buildingAddress).plz ?? "89073"}
+            placeholder="89073"
             inputMode="numeric"
             maxLength={5}
             autoComplete="off"

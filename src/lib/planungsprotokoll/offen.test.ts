@@ -41,6 +41,14 @@ describe("offenePunkte", () => {
     expect(offenePunkte("schwabenhaus", d, undefined).kreuze.map((x) => x.was).some((x) => x.startsWith("Lärmpegelbereich"))).toBe(false);
   });
 
+  it("gescheiterte Standortanalyse: ihre Meldung ist der Grund der Standort-Kreuze, kein eigener Hinweis", async () => {
+    const d = await daten();
+    const o = offenePunkte("bien-zenker", d, undefined, ["Standortangaben: Die Adresse „Ahornweg, 89079 Musterstadt“ wurde nicht gefunden."]);
+    expect(o.kreuze.find((x) => x.was === "Schneelastzone")?.grund).toBe("Die Adresse „Ahornweg, 89079 Musterstadt“ wurde nicht gefunden.");
+    expect(o.kreuze.find((x) => x.was === "Haustyp")?.grund).toBe("Noch nicht gewählt.");
+    expect(o.hinweise).toEqual([]);
+  });
+
   it("oft zu Recht leere Felder lösen kein Fenster aus", async () => {
     const d = await daten();
     const voll = Object.fromEntries(["schneelast", "erdbeben", "wasserschutz", "radon", "kueste", "wasserhaerte", "bplan", "laermpegel", "haustyp", "gebaeudeklasse"].map((t) => [t, wert(t === "schneelast" ? "2" : t === "haustyp" ? "efh" : t === "kueste" ? "ueber30" : t === "wasserhaerte" ? "hart" : t === "bplan" || t === "radon" ? "ja" : t === "erdbeben" || t === "wasserschutz" ? "keine" : "1")]));

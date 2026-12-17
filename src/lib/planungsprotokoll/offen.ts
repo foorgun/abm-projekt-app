@@ -4,7 +4,7 @@
 
 import type { PartyRole, ProtokollVorlage, StandortWert } from "../types";
 import type { ProtokollDaten } from "./daten";
-import { SUCH_LABEL } from "./seite1";
+import { STANDORT_KOPF, SUCH_LABEL } from "./seite1";
 import { ANGABE_LABEL, THEMA_LABEL, type AngabeThema } from "./standort";
 import { HAERTE_LABEL, HAERTE_THEMA } from "./versorger";
 import { ANKREUZ, ankreuzWerte, leereFelder } from "./zuordnung";
@@ -75,10 +75,15 @@ export function offenePunkte(vorlage: ProtokollVorlage, daten: ProtokollDaten, a
     } else seite1.push({ was: f.was, grund: "Am Projekt nicht eingetragen.", ort: f.was.startsWith("Bauort") || f.was === "Bundesland" ? "uebersicht" : "angaben" });
   }
 
+  // Gescheiterte Standortanalyse: ihre Meldung (z. B. „Adresse nicht gefunden“) ist der Grund für die Standort-Kreuze
+  const standortZeile = sucheOffen.find((x) => x.startsWith(STANDORT_KOPF));
+  if (standortZeile) benutzt.add(standortZeile);
+  const standortGrund = standortZeile ? standortZeile.slice(STANDORT_KOPF.length) : STANDORT_GRUND;
+
   const kreuze: OffenerPunkt[] = [];
   for (const thema of Object.keys(ANKREUZ[vorlage])) {
     if (angaben?.[thema]) continue;
-    const g = KREUZ_GRUND[thema] ?? { grund: STANDORT_GRUND, ort: "standort" as const };
+    const g = KREUZ_GRUND[thema] ?? { grund: standortGrund, ort: "standort" as const };
     kreuze.push({ was: themaLabel(thema), ...g });
   }
   for (const wert of ankreuzWerte(vorlage, angaben).offen) kreuze.push({ was: wert, grund: "Für diesen Wert hat die Vorlage kein Kästchen. Bitte im PDF von Hand vermerken.", ort: "standort" });

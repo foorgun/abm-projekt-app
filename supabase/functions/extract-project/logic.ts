@@ -367,7 +367,7 @@ Bedeutung der Felder:
 - phone, email: Telefon und E-Mail des ersten Bauherrn. address: Wohnanschrift der Bauherren (Straße Hausnummer, PLZ Ort).
 - bauherr2Name, bauherr2Phone, bauherr2Email: zweiter Bauherr, falls eingetragen.
 - company: Hausbaufirma bzw. Auftragnehmer des Werkvertrags (aus Briefkopf oder Vertragstext).
-- buildingAddress, location, flur, flurstueck, gemarkung: NUR wenn die Stelle ausdrücklich als Baugrundstück, Bauort, Bauvorhaben, Flur, Flurstück oder Gemarkung bezeichnet ist. Im Werkvertrag steht das Baugrundstück nicht. Die Wohnanschrift ist nie die Bauadresse. location ist der Ort des Bauvorhabens (z. B. "Blaustein"). flur ist nur die Nummer der Flur (z. B. "3"), flurstueck nur die Flurstücksnummer (z. B. "1234/5").
+- buildingAddress, location, flur, flurstueck, gemarkung: NUR wenn die Stelle ausdrücklich als Baugrundstück, Bauort, Bauvorhaben, Flur, Flurstück oder Gemarkung bezeichnet ist. Im Werkvertrag steht das Baugrundstück nicht. Die Wohnanschrift ist nie die Bauadresse. location ist der Ort des Bauvorhabens (z. B. "Blaustein"). flur ist nur die Nummer der Flur (z. B. "3"), flurstueck nur die Flurstücksnummer (z. B. "1234/5"). buildingAddress immer in der Form "Straße Hausnummer, PLZ Ort" (z. B. "Rappenstraße 3, 89079 Ulm-Einsingen"), auch wenn das Dokument PLZ und Ort voranstellt; Flurstück und Gemarkung gehören nicht hinein. Ohne Straße nur "PLZ Ort".
 - vermesser: Name des Vermessungsbüros. vermesserAnschrift, vermesserTelefon, vermesserEmail: Anschrift (Straße Hausnummer, PLZ Ort), Telefon und E-Mail des Vermessungsbüros (meist im Briefkopf), nie die des Bauherrn.
 - vertragsdatum: Datum des Vertrags bzw. Auftrags als JJJJ-MM-TT. vertragspreis: Betrag wie im Dokument, z. B. "312.450,00 €". angebotsnummer: Angebots- oder Auftragsnummer, wie sie dasteht. haustyp: Bezeichnung des Hauses.
 - rechtsform: "Eheleute" oder "Bauherrengemeinschaft", nur wenn angekreuzt oder eingetragen.
@@ -392,7 +392,7 @@ Modus Mail: Statt Bildern bekommst du manchmal Betreff und Text einer Mail, mit 
 - Erlaubte Felder in diesem Modus: ${MAIL_FIELDS.join(", ")}. vertragsart weglassen.
 - Der Absender und die Unterschrift sind der Verkäufer, nie der Bauherr. Die angesprochene Person der Anrede (z. B. "Hallo Mehmet") gehört zum Architekturbüro, nie der Bauherr.
 - Bauherr nur, wenn die Mail Kunden bzw. Bauherren ausdrücklich nennt (z. B. "Familie Hoffmann", "Bauherr: …"). Steht keiner da, Bauherr-Felder weglassen.
-- Baugrundstück: Straße und Hausnummer mit Ort als buildingAddress, der Ort als location, Flurnummer oder Flurstück als flurstueck, Gemarkung nur wenn genannt. Auch Angaben im Betreff zählen (z. B. Ort).
+- Baugrundstück: "Straße Hausnummer, PLZ Ort" als buildingAddress (ohne Flurstück), der Ort als location, Flurnummer oder Flurstück als flurstueck, Gemarkung nur wenn genannt. Auch Angaben im Betreff zählen (z. B. Ort).
 - quelle: die Textstelle in wenigen Wörtern. seite: immer 1. sicherheit: hoch, wenn eindeutig dasteht; mittel, wenn aus dem Zusammenhang erschlossen (z. B. Ort nur im Betreff).`;
 
 const LEVELS: Record<string, "hoch" | "mittel" | "niedrig"> = { hoch: "hoch", high: "hoch", mittel: "mittel", medium: "mittel", niedrig: "niedrig", low: "niedrig", gering: "niedrig" };

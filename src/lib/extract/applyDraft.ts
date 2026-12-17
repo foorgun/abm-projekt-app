@@ -1,6 +1,6 @@
 // Vom Entwurf zum Formular "Neues Projekt" und Duplikatprüfung. Reine Funktionen.
 
-import { splitAnschrift } from "../planungsprotokoll/daten";
+import { bauortAusZeile, splitAnschrift } from "../planungsprotokoll/daten";
 import { compactText } from "../projectFilters";
 import type { BauherrInput, NewProject } from "../repo";
 import type { BauherrContact, Company, ContractMeta, Project } from "../types";
@@ -83,7 +83,8 @@ export function applyDraft(draft: ProjectDraft, base: NewProject, ctx: { compani
 
   // Getrennte Anschrift und Bauort fürs Planungsprotokoll: aus der erkannten Zeile, wenn sie eindeutig aufteilbar ist
   const wohn = splitAnschrift(v("address"));
-  const bau = splitAnschrift(v("buildingAddress"));
+  // Straße einzeln, auch ohne PLZ in der Zeile (dann ist die Zeile ohne den Ort die Straße bzw. das Baugebiet)
+  const bau = bauortAusZeile(v("buildingAddress"), v("location") ?? base.location ?? null);
   // Projektname ist der Nachname des ersten Bauherrn: ohne eigene Angabe aus dem erkannten Namen
   const label = v("bauherrLabel") ?? teileName(v("bauherrName")).nachname ?? base.bauherrLabel;
   const form: NewProject = {
@@ -163,7 +164,7 @@ export function formPatchFor(key: DraftFieldKey, wert: string, companies: Compan
       return { bauherr: { address: wert, street: a.strasse, postalCode: a.plz, city: a.ort } };
     }
     case "buildingAddress": {
-      const a = splitAnschrift(wert);
+      const a = bauortAusZeile(wert, null);
       return { bauherr: { buildingAddress: wert, siteStreet: a.strasse, sitePostalCode: a.plz, siteCity: a.ort } };
     }
     default:

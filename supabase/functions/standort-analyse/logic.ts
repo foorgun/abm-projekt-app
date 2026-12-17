@@ -126,6 +126,46 @@ export interface Anfrage {
 
 const text = (v: string | null | undefined): string => (v ?? "").replace(/\s+/g, " ").trim();
 
+/** Teil einer Adresszeile, der Flurstück oder Gemarkung nennt und deshalb nicht zur Straße gehört */
+const FLURSTUECK_TEIL = /^(flst|flurst|flur\b|gemarkung|gmkg)/i;
+
+export interface Anschrift {
+  strasse: string | null;
+  plz: string | null;
+  ort: string | null;
+}
+
+/**
+ * Anschrift in einer Zeile aufteilen, in beiden üblichen Reihenfolgen: „Größlestraße 7, 89077 Ulm“ und „89079 Ulm - Einsingen,
+ * Rappenstraße, Flst.-Nr. 208/7“ (so steht sie oft in Vermesser- und Werkverträgen). Teile mit Flurstück oder Gemarkung gehören
+ * nicht zur Straße. Nur mit fünfstelliger PLZ vor dem Ort; sonst nichts raten.
+ */
+export function anschriftZerlegen(zeile: string | null | undefined): Anschrift {
+  const teile = text(zeile).split(/\s*[,;]\s*/).filter(Boolean);
+  const i = teile.findIndex((t) => /(?:^|[\s-])\d{5}\s+\S/.test(t));
+  const m = i < 0 ? null : teile[i].match(/^(.*?)\s*(?:\b(?:D|DE)-)?(\d{5})\s+(.+)$/i);
+  if (!m) return { strasse: null, plz: null, ort: null };
+  const rest = [...teile.slice(0, i), m[1], ...teile.slice(i + 1)].map(text).filter((t) => t && !FLURSTUECK_TEIL.test(t));
+  return { strasse: rest.join(", ") || null, plz: m[2], ort: text(m[3]) || null };
+}
+
+/** Taugt der Text als Ortsname? Komma, Ziffern oder ein Flurstück darin heißen: falsch zerlegte Adresszeile. */
+export const ortTauglich = (ort: string | null | undefined): boolean => !!text(ort) && !/[,;\d]|flst|flurst/i.test(text(ort));
+
+/**
+ * Getrennt eingetragene Felder des Bauorts. Ältere Auslesungen haben sie aus Zeilen wie „89079 Ulm - Einsingen, Rappenstraße“
+ * falsch zerlegt (Ort „Ulm - Einsingen,Rappenstraße“); solche Werte zählen nicht, dann gilt die Bauadresse.
+ */
+export function bauortFelder(p: { siteStreet?: string | null; sitePostalCode?: string | null; siteCity?: string | null }): Anschrift {
+  const strasse = text(p.siteStreet);
+  const ort = text(p.siteCity);
+  return {
+    strasse: strasse && !/\b\d{5}\b/.test(strasse) ? strasse : null,
+    plz: text(p.sitePostalCode).replace(/\s/g, "") || null,
+    ort: ortTauglich(ort) ? ort : null,
+  };
+}
+
 const LAND_NAMEN: Record<string, string> = {
   "baden-wuerttemberg": "BW", "bayern": "BY", "berlin": "BE", "brandenburg": "BB", "bremen": "HB", "hamburg": "HH", "hessen": "HE", "mecklenburg-vorpommern": "MV",
   "niedersachsen": "NI", "nordrhein-westfalen": "NW", "rheinland-pfalz": "RP", "saarland": "SL", "sachsen": "SN", "sachsen-anhalt": "ST", "schleswig-holstein": "SH", "thueringen": "TH",
@@ -143,15 +183,16 @@ export function bundeslandKuerzel(p: Projektangaben): string | null {
 
 /** Straße, PLZ und Ort: getrennte Felder des Bauorts, sonst die Bauadresse, sonst das Feld Bauort. Fehlt etwas, nennt `fehlt` genau was. */
 export function anfrageAusProjekt(p: Projektangaben): { anfrage: Anfrage | null; fehler: StandortFehler | null } {
-  const bau = text(p.buildingAddress);
-  const bauTeile = bau.match(/^(?:(.*?)[,\s]+)?(\d{5})\s+(.+)$/);
-  const flurstueck = /^(flst|flurst|flur\b|gemarkung)/i;
-  const ohneOrt = bauTeile ? text(bauTeile[1]?.replace(/,\s*$/, "")) : text(bau.split(",")[0]);
-  const strasse = text(p.siteStreet) || (flurstueck.test(ohneOrt) ? "" : ohneOrt);
+  const getrennt = bauortFelder(p);
+  const zeile = anschriftZerlegen(p.buildingAddress);
+  // Ohne PLZ in der Zeile ist der erste Teil die Straße („Hauptstr. 5, Ulm“), aber kein Flurstück
+  const ersterTeil = text(text(p.buildingAddress).split(",")[0]);
+  const ohneOrt = zeile.plz ? (zeile.strasse ?? "") : FLURSTUECK_TEIL.test(ersterTeil) ? "" : ersterTeil;
+  const strasse = getrennt.strasse || ohneOrt;
   const loc = text(p.location);
   const locTeile = loc.match(/^(\d{5})\s+(.+)$/);
-  const plz = text(p.sitePostalCode).replace(/\s/g, "") || bauTeile?.[2] || locTeile?.[1] || "";
-  const ort = text(p.siteCity) || bauTeile?.[3] || locTeile?.[2] || loc;
+  const plz = getrennt.plz || zeile.plz || locTeile?.[1] || "";
+  const ort = getrennt.ort || zeile.ort || locTeile?.[2] || loc;
 
   const fehlt: string[] = [];
   const land = bundeslandKuerzel(p);
