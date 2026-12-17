@@ -148,6 +148,8 @@ Nicht geraten, sondern gesammelt. Antworten bitte direkt hier eintragen.
 - **Entwurfsverfasser (Vorgabe von ABM, umgesetzt):** MC nur, wenn MC der Architekt des Projekts ist und der Bauort in Baden-Württemberg
   liegt, sonst immer BE (`ENTWURFSVERFASSER_REGEL`). Bundesland kommt aus dem Feld am Projekt, sonst aus dem Bundesland beim Bauort,
   nie aus der PLZ. Fehlt es bei MC, steht vorerst BE drin und die App weist darauf hin. Passt das so?
+  Bezeichnung (Vorgabe ABM 17.12.2026, umgesetzt): BE steht als „Architekt und Vertreter der Bauherrschaft“, MC als
+  „Entwurfsverfasser und Vertreter der Bauherrschaft“.
 - **Unterschrift:** Die Erklärung ist ein PDF zum Ausdrucken und Unterschreiben. Versand per Mail und Rücklauf (unterschrieben zurück) kommen später.
 
 ## Zum Baugrundauftrag an Clayton (Migration 0031)

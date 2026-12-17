@@ -29,15 +29,25 @@ export const VOLLMACHT_PUNKTE = [
 ] as const;
 
 /**
- * Wer als Entwurfsverfasser und Vertreter in der Erklärung steht (Vorgabe von ABM, über die Kürzel der Architekten):
+ * Wer als Vertreter der Bauherrschaft in der Erklärung steht (Vorgabe von ABM, über die Kürzel der Architekten):
  * Mehmet (MC) nur, wenn er der Architekt des Projekts ist und der Bauort in Baden-Württemberg liegt. In allen anderen
  * Fällen Willi (BE), auch ohne eingetragenen Architekten.
+ * Bezeichnung in der Erklärung (Vorgabe ABM 17.12.2026): BE steht als „Architekt“, MC als „Entwurfsverfasser“.
  */
-export const ENTWURFSVERFASSER_REGEL = { standard: "BE", nurInBW: "MC", bundesland: "BW" } as const;
+export const ENTWURFSVERFASSER_REGEL = {
+  standard: "BE",
+  nurInBW: "MC",
+  bundesland: "BW",
+  bezeichnung: { standard: "Architekt", nurInBW: "Entwurfsverfasser" },
+} as const;
+
+export type VertreterBezeichnung = (typeof ENTWURFSVERFASSER_REGEL.bezeichnung)[keyof typeof ENTWURFSVERFASSER_REGEL.bezeichnung];
 
 export interface EntwurfsverfasserWahl {
   /** Gewähltes Teammitglied; undefined, wenn es das Kürzel im Team nicht gibt */
   mitglied: TeamMember | undefined;
+  /** Bezeichnung vor „und Vertreter der Bauherrschaft“: BE „Architekt“, MC „Entwurfsverfasser“ */
+  bezeichnung: VertreterBezeichnung;
   /** Kurze Begründung für die Anzeige */
   grund: string;
   /** Mehmet ist eingetragen, das Bundesland des Bauorts aber unbekannt: dann Willi, mit Hinweis */
@@ -55,13 +65,14 @@ export function entwurfsverfasserWaehlen(project: Pick<Project, "architectId" | 
   const eingetragen = team.find((t) => t.id === project.architectId);
   const istAusnahme = eingetragen?.code?.trim().toUpperCase() === R.nurInBW;
   const land = bundeslandDesBauorts(project, contact);
-  if (istAusnahme && land === R.bundesland) return { mitglied: eingetragen, grund: `Architekt ${R.nurInBW}, Bauort in Baden-Württemberg`, bundeslandFehlt: false };
+  if (istAusnahme && land === R.bundesland)
+    return { mitglied: eingetragen, bezeichnung: R.bezeichnung.nurInBW, grund: `Architekt ${R.nurInBW}, Bauort in Baden-Württemberg: als ${R.bezeichnung.nurInBW}`, bundeslandFehlt: false };
   const grund = istAusnahme
     ? land
       ? `Architekt ${R.nurInBW}, aber Bauort nicht in Baden-Württemberg: immer ${R.standard}`
       : `Architekt ${R.nurInBW}, Bundesland des Bauorts fehlt: vorerst ${R.standard}`
     : `außer bei ${R.nurInBW} in Baden-Württemberg immer ${R.standard}`;
-  return { mitglied: nachKuerzel(R.standard), grund, bundeslandFehlt: istAusnahme && !land };
+  return { mitglied: nachKuerzel(R.standard), bezeichnung: R.bezeichnung.standard, grund: `${grund}, als ${R.bezeichnung.standard}`, bundeslandFehlt: istAusnahme && !land };
 }
 
 export const BETREFF = "Einreichung Bauantrag, Führung Schriftverkehr und Entgegennahme der Baugenehmigung";
@@ -81,7 +92,7 @@ export interface EinverstaendnisDaten {
   /** Datum "Aufgestellt", TT.MM.JJJJ */
   datum: string;
   /** Wer Entwurfsverfasser ist und warum (siehe ENTWURFSVERFASSER_REGEL) */
-  wahl: { teamMemberId: string | null; grund: string; bundeslandFehlt: boolean };
+  wahl: { teamMemberId: string | null; bezeichnung: VertreterBezeichnung; grund: string; bundeslandFehlt: boolean };
 }
 
 const clean = (v: string | null | undefined): string | null => {
@@ -202,7 +213,7 @@ export function einverstaendnisDaten(data: Pick<Dataset, "projects" | "bauherren
     entwurfsverfasser: entwurfsverfasser(wahl.mitglied, data.buero),
     personen: personen.map((p) => p.voll),
     datum: formatDate(heute),
-    wahl: { teamMemberId: wahl.mitglied?.id ?? null, grund: wahl.grund, bundeslandFehlt: wahl.bundeslandFehlt },
+    wahl: { teamMemberId: wahl.mitglied?.id ?? null, bezeichnung: wahl.bezeichnung, grund: wahl.grund, bundeslandFehlt: wahl.bundeslandFehlt },
   };
 }
 

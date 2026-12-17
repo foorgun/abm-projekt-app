@@ -173,7 +173,28 @@ describe("Wer ist Entwurfsverfasser (ENTWURFSVERFASSER_REGEL)", () => {
     entwurfsverfasserWaehlen({ architectId, bundesland }, team, siteState ? { ...KONTAKT, siteState } : KONTAKT);
 
   it("Regel als Konstante: BE immer, MC nur in BW", () => {
-    expect(ENTWURFSVERFASSER_REGEL).toEqual({ standard: "BE", nurInBW: "MC", bundesland: "BW" });
+    expect(ENTWURFSVERFASSER_REGEL).toEqual({ standard: "BE", nurInBW: "MC", bundesland: "BW", bezeichnung: { standard: "Architekt", nurInBW: "Entwurfsverfasser" } });
+  });
+
+  it("Bezeichnung: BE überall als Architekt, MC in BW als Entwurfsverfasser", () => {
+    expect(wahl("t2", "BW").bezeichnung).toBe("Entwurfsverfasser");
+    for (const land of ["BW", "BY", null]) {
+      expect(wahl("t1", land).bezeichnung).toBe("Architekt");
+      expect(wahl(null, land).bezeichnung).toBe("Architekt");
+    }
+    // MC außerhalb BW oder ohne Bundesland: BE steht drin, also auch „Architekt“
+    expect(wahl("t2", "BY").bezeichnung).toBe("Architekt");
+    expect(wahl("t2", null).bezeichnung).toBe("Architekt");
+  });
+
+  it("PDF: Bezeichnung vor „und Vertreter“ je nach Person", async () => {
+    const bw = einverstaendnisDaten(dataset({ project: { architectId: "t2", bundesland: "BW" } }), "p1", TODAY);
+    const textBw = await seitenText(await erzeugeEinverstaendnis({ daten: bw, schrift: SCHRIFT, schriftFett: FETT }));
+    expect(textBw).toContain("Entwurfsverfasser und Vertreter");
+    const by = einverstaendnisDaten(dataset({ project: { architectId: "t2", bundesland: "BY" } }), "p1", TODAY);
+    const textBy = await seitenText(await erzeugeEinverstaendnis({ daten: by, schrift: SCHRIFT, schriftFett: FETT }));
+    expect(textBy).toContain("Architekt und Vertreter");
+    expect(textBy).not.toContain("Entwurfsverfasser und Vertreter");
   });
 
   it("MC eingetragen und Bauort in Baden-Württemberg: MC", () => {

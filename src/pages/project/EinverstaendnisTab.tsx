@@ -64,7 +64,7 @@ export function EinverstaendnisTab({ project, data }: { project: Project; data: 
                 {daten.bauvorhaben}
               </Zeile>
               <Zeile label="Baugrundstück">{zeilen([daten.grundstueck.plzOrt, daten.grundstueck.strasse, daten.grundstueck.flurstueck && `Flst.-Nr.: ${daten.grundstueck.flurstueck}`])}</Zeile>
-              <Zeile label="Entwurfsverfasser">
+              <Zeile label={daten.wahl.bezeichnung}>
                 {e.name && (
                   <>
                     {zeilen([[e.name, e.titel].filter(Boolean).join(", "), e.anschrift, e.tel && `Tel.: ${e.tel}`, e.email && `E-Mail: ${e.email}`])}
